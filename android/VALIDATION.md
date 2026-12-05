@@ -1,10 +1,17 @@
 # 验证记录
 
-## 公开发布状态（2026-11-22 核对）
+## 公开发布状态（2026-12-05 核对）
 
-GitHub 已于 `2026-11-22T11:55:25Z` 将 v1.2.19 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.19)
+GitHub 已于 `2026-12-05T10:50:02Z` 将 v1.2.20 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.20)
 
-下文保留各版本真实构建、测试结果与验收范围。历史 Debug 草稿未公开发布；回归报告与截图可随源码公开查看。
+下文按版本记录构建、测试结果和验收范围。部分历史报告和截图随源码保存。
+
+## 1.2.20 年度回顾与歌单更新
+
+- 对齐上游 `1451033`。上游 53 项测试通过，APK 内的 10 个推荐歌单、125 个曲名映射、35 条日志和站点快照与上游一致。[上游适配记录](UPSTREAM.md)
+- APK 构建自 `cda651aa0d019203a8eeaedecb9ba04beae6e780`，versionCode=23。Debug 和签名 Release 各通过 142 项单元测试，Lint 无错误。新用例覆盖年度汇总、聊天统计请求和歌单短链接。[Debug 构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/47510050976) · [签名构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/47510050499)
+- Android 15 和 17 模拟器各通过 61 项设备测试。新增用例从记录页打开离线海报，核对预览、导出按钮以及通过分享 URI 读取的 1080 像素宽 PNG。已检查两台模拟器的截图。聊天统计和歌单短链使用测试响应。
+- 已重新下载 APK 核验原证书、包名、版本、调试状态和 ZIP 对齐。APK SHA-256 为 `1e100300203cd41614bfc029cb059a044e305068aed50c40066d7e05f74892f1`。发布标签指向上述构建源码，四项公开附件摘要均匹配。[发布工作流](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/47511356917)
 
 ## 1.2.19 今日学习统计
 

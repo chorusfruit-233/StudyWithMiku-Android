@@ -1,6 +1,6 @@
 # 更新记录
 
-当前公开正式版为 v1.2.19。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.19) · [验证记录](android/VALIDATION.md)
+当前公开正式版为 v1.2.20。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.20) · [验证记录](android/VALIDATION.md)
 
 ## 1.2.20
 
