@@ -25,9 +25,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.net.URI
 
 fun platformName(platform: String) = if (platform == "tencent") "QQ 音乐" else "网易云音乐"
 
@@ -110,11 +110,13 @@ object RemoteCovers {
         Text("我的网络歌单",style = MaterialTheme.typography.titleLarge)
         if (savedPlaylists.isEmpty()) Text("获取自定义歌单后会保存在这里。缓存音频后可离线播放。",
             style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(savedPlaylists,key = { "${it.platform}:${it.id}" }) { item ->
-                SavedNetworkPlaylistCard(item,selected = state.ids.isNotEmpty() && state.config.platform == item.platform && state.config.id == item.id,
-                    enabled = !state.loading,onLoad = { onSelect(); online.load(state.config.copy(platform = item.platform,id = item.id,name = item.name)) },
-                    onDelete = { deleting = item })
+        else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            savedPlaylists.forEach { item ->
+                key(item.platform, item.id) {
+                    SavedNetworkPlaylistCard(item, selected = state.ids.isNotEmpty() && state.config.platform == item.platform && state.config.id == item.id,
+                        enabled = !state.loading, onLoad = { onSelect(); online.load(state.config.copy(platform = item.platform,id = item.id,name = item.name)) },
+                        onDelete = { deleting = item })
+                }
             }
         }
         Text("推荐歌单",style = MaterialTheme.typography.titleLarge)
@@ -153,16 +155,17 @@ object RemoteCovers {
 
 @Composable internal fun SavedNetworkPlaylistCard(item: SavedNetworkPlaylist,selected: Boolean,enabled: Boolean,
     onLoad: () -> Unit,onDelete: () -> Unit) {
-    Surface(onClick = onLoad,enabled = enabled,shape = RoundedCornerShape(24.dp),
+    Surface(shape = RoundedCornerShape(24.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.width(228.dp).height(164.dp)) {
-        Column(Modifier.padding(start = 16.dp,end = 8.dp,top = 8.dp,bottom = 16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${platformName(item.platform)}${if (selected) " · 已载入" else ""}",style = MaterialTheme.typography.labelSmall,modifier = Modifier.weight(1f))
-                IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline,"删除网络歌单 ${item.name}",Modifier.size(20.dp)) }
+        modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clickable(enabled = enabled, onClick = onLoad)
+                .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${platformName(item.platform)} · ${item.id}${if (selected) " · 已载入" else ""}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(item.name,style = MaterialTheme.typography.titleMedium,maxLines = 2,overflow = TextOverflow.Ellipsis,modifier = Modifier.weight(1f))
-            Text("ID: ${item.id}",style = MaterialTheme.typography.bodySmall,maxLines = 1,overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, "删除网络歌单 ${item.name}", Modifier.size(20.dp)) }
         }
     }
 }
@@ -170,16 +173,38 @@ object RemoteCovers {
 @Composable private fun NetworkPlaylistDialog(config: MusicConfig,onDismiss: () -> Unit,onLoad: (MusicConfig) -> Unit) {
     var platform by remember { mutableStateOf(config.platform) }
     var input by remember { mutableStateOf(config.id) }
-    val linkedPlatform = remember(input) { playlistLinkPlatform(input) }
+    val parsed = remember(input) { playlistPaste(input) }
+    val linkedPlatform = parsed.platform
     var api by remember { mutableStateOf(config.api) }
     var advanced by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var resolving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun load(id: String, source: String) {
+        val target = config.copy(api = api.trim(), platform = source, id = id, name = "自定义歌单 $id")
+        runCatching { MusicProtocol.validate(target) }.onSuccess { onLoad(target) }.onFailure { error = it.message }
+    }
     fun submit() {
-        val id = MusicProtocol.playlistId(input)
-        if (id == null) error = "无法识别歌单 ID，请粘贴完整链接或数字 ID"
-        else {
-            val target = config.copy(api = api.trim(),platform = linkedPlatform ?: platform,id = id,name = "自定义歌单 $id")
-            runCatching { MusicProtocol.validate(target) }.onSuccess { onLoad(target) }.onFailure { error = it.message }
+        if (resolving) return
+        val id = parsed.id
+        val short = parsed.shortUrl
+        when {
+            id != null -> load(id, linkedPlatform ?: platform)
+            short != null -> {
+                resolving = true
+                error = null
+                scope.launch {
+                    try {
+                        val resolved = withContext(Dispatchers.IO) { PlaylistRedirects().resolve(short) }
+                        val resolvedId = resolved?.id
+                        if (resolvedId != null) load(resolvedId, resolved.platform ?: platform)
+                        else error = "无法展开短链接，请在音乐应用里复制完整歌单链接或输入 ID"
+                    } finally {
+                        resolving = false
+                    }
+                }
+            }
+            else -> error = "无法识别歌单 ID，请粘贴完整链接或数字 ID"
         }
     }
     AlertDialog(onDismissRequest = onDismiss,title = { Text("获取网络歌单") },text = {
@@ -187,32 +212,24 @@ object RemoteCovers {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("netease","tencent").forEach { value ->
                     FilterChip(selected = (linkedPlatform ?: platform) == value,onClick = { platform = value; error = null },
-                        enabled = linkedPlatform == null,label = { Text(platformName(value)) })
+                        enabled = linkedPlatform == null && !resolving,label = { Text(platformName(value)) })
                 }
             }
             OutlinedTextField(input,{ input = it; playlistLinkPlatform(it)?.let { detected -> platform = detected }; error = null },
-                label = { Text("歌单 ID 或分享链接") },singleLine = true,
+                label = { Text("歌单 ID 或分享链接") },singleLine = true,enabled = !resolving,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),keyboardActions = KeyboardActions(onDone = { submit() }),
                 supportingText = { Text(if (linkedPlatform != null) "已根据链接识别为${platformName(linkedPlatform)}" else "公开歌单；输入数字 ID 时，请先选择平台") })
-            TextButton(onClick = { advanced = !advanced }) { Text("音乐源设置") }
+            if (resolving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            TextButton(onClick = { advanced = !advanced }, enabled = !resolving) { Text("音乐源设置") }
             if (advanced) {
-                OutlinedTextField(api,{ api = it; error = null },label = { Text("Meting 接口地址") },singleLine = true)
-                TextButton(onClick = { api = DEFAULT_MUSIC_API }) { Text("恢复原站音乐源") }
+                OutlinedTextField(api,{ api = it; error = null },label = { Text("Meting 接口地址") },singleLine = true,enabled = !resolving)
+                TextButton(onClick = { api = DEFAULT_MUSIC_API }, enabled = !resolving) { Text("恢复原站音乐源") }
                 LocalNetworkAccessSetting()
             }
             error?.let { Text(it,color = MaterialTheme.colorScheme.error) }
         }
-    },confirmButton = { TextButton(onClick = { submit() }) { Text("获取并保存") } },dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
-}
-
-internal fun playlistLinkPlatform(input: String): String? {
-    val address = Regex("https?://[^\\s]+",RegexOption.IGNORE_CASE).find(input)?.value ?: input.trim()
-    val host = runCatching { URI(if (address.contains("://")) address else "https://$address").host?.lowercase() }.getOrNull() ?: return null
-    return when {
-        host == "music.163.com" || host.endsWith(".music.163.com") -> "netease"
-        host == "y.qq.com" || host.endsWith(".y.qq.com") || host == "music.qq.com" -> "tencent"
-        else -> null
-    }
+    },confirmButton = { TextButton(onClick = { submit() }, enabled = !resolving) { Text("获取并保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 private data class LyricsLoadState(val lines: List<LyricLine> = emptyList(),val error: String? = null,val loading: Boolean = true)

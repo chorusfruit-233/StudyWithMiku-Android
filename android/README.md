@@ -1,6 +1,6 @@
 # Study With Miku · Android 工程说明
 
-非官方 Android 移植，功能与资料对齐上游 `8d7c20b612531fadd0d200ad493d892ebeea1705`（2026-11-21），包含 49 条内置一言、21 个表情资源及 34 条更新日志。使用 Kotlin、Compose、Media3 和 Material 3 Expressive，支持 Android 8.0（API 26）以上，target API 37。参见 [原作仓库](https://github.com/shshouse/StudyWithMiku) 和 [上游适配记录](UPSTREAM.md)。
+非官方 Android 移植，功能与资料对齐上游 `1451033394e028cbc5e6da016cab757fc53386c0`，包含 49 条内置一言、21 个表情资源及 35 条更新日志。使用 Kotlin、Compose、Media3 和 Material 3 Expressive，支持 Android 8.0（API 26）以上，target API 37。参见 [原作仓库](https://github.com/shshouse/StudyWithMiku) 和 [上游适配记录](UPSTREAM.md)。
 
 仓库和已发布版本公开；安装请使用 [最新正式 Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/latest)。用户说明见 [根目录 README](../README.md)，更新记录见 [CHANGELOG.md](../CHANGELOG.md)。本页说明功能映射、接口与原生适配。
 
@@ -25,7 +25,7 @@
 | 一言 | 原作本地语录与 Hitokoto 在线语录、五分钟更新、点击换句 |
 | IP 地区 | IPIP 粗略地区、30 分钟缓存，可关闭发言地区；不申请定位权限 |
 | 计时 | 番茄／倒计时／正计时、小数分钟、1–20 轮长休息间隔、自动阶段切换、完成语音与音量、休息音乐淡出暂停和恢复 |
-| 计划与记录 | 全局待办与置顶、日期计划、文字／颜色编辑、倒数日、每日统计与月度热力日历 |
+| 计划与记录 | 全局待办与置顶、日期计划、文字／颜色编辑、倒数日、每日统计、月度热力日历和年度回顾 PNG |
 | 场景与外观 | 三段内置视频、静态模式、沉浸全屏、遮罩与空闲隐藏控制、深浅主题、壁纸取色、保持屏幕常亮 |
 | 原站说明 | 关于、上线天数、更新历史及图片、原作／赞助／账号设置链接、QQ群复制 |
 
@@ -64,6 +64,10 @@
 聊天消息保存在独立 SharedPreferences，按账号区分。仅当服务同时声明 `client_id_v1` 和 `chat_ack_v1` 时启用 10 秒确认超时和最多三次重试；所有重试沿用同一 UUID。超过 24 小时停止自动发送，失败草稿手动恢复／丢弃。服务器确认但广播缺失时补全本机气泡；未确认的消息不提供引用回复。
 
 “我的网络歌单”与 Android 本地歌曲组成的歌单分开保存。自定义歌单只有曲目加载成功后才进入列表；名称通过原作 `https://online.study.mikugame.cc/playlist-name?platform=…&id=…` 获取，最多等待四秒，失败显示 `ID:歌单id`。该请求不发送账号凭据。保存键为平台与歌单 ID，同 ID 在网易云和 QQ 中可分别保留；该列表只保存在本机，不进入学习云同步。
+
+粘贴整段分享文字时，从同一条官方链接提取平台和歌单 ID。网易云和 QQ 音乐的 HTTPS 短链接可在同平台范围内展开，最多跟随三次重定向。已经缓存的默认歌单可通过“刷新当前歌单”获取新版曲名。
+
+年度回顾按本地日期读取最近 365 天，单日时长统计上限为 24 小时。海报在本机绘制，使用内置场景图和标有日期的原站全站数据快照。生成时可通过原作 `GET /me/stats` 读取当前账号的聊天汇总，连接失败仍可生成学习海报。保存由系统文件选择器完成，分享通过系统分享面板授权读取单张 PNG。
 
 ## 构建与验证
 

@@ -34,7 +34,8 @@ object MusicProtocol {
     fun playlistId(input: String): String? {
         val value = input.trim()
         if (value.matches(Regex("[0-9]{1,30}"))) return value
-        return Regex("(?:[?&#](?:id|disstid)=|/playlist/)([0-9]{1,30})(?:[^0-9]|$)").find(value)?.groupValues?.get(1)
+        return Regex("""(?:[?&#](?:id|disstid)=|/(?:playlist|playsquare)/)([0-9]{1,30})(?=$|[?&#/.\s])""",
+            RegexOption.IGNORE_CASE).find(value)?.groupValues?.get(1)
     }
     fun webUrl(platform: String, id: String) = if (platform == "tencent")
         "https://y.qq.com/n/ryqq/playlist/$id" else "https://music.163.com/#/playlist?id=$id"

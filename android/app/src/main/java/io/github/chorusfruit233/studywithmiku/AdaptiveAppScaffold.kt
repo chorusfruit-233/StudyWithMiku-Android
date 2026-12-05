@@ -23,11 +23,17 @@ import androidx.compose.ui.unit.dp
     actions: @Composable RowScope.() -> Unit,
     miniPlayer: (@Composable (compact: Boolean) -> Unit)? = null,
     musicEnabled: Boolean = true,
+    recordsUnread: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val icons = listOf(Icons.Rounded.Timer,Icons.Rounded.Headphones,Icons.Rounded.Checklist,Icons.Rounded.BarChart,Icons.Rounded.Forum)
     val labels = listOf("专注","音乐","计划","记录","社区")
     val destinations = labels.indices.filter { musicEnabled || it != 1 }
+    @Composable fun destinationIcon(index: Int) {
+        if (index == 3 && recordsUnread) {
+            BadgedBox(badge = { Badge() }) { Icon(icons[index], labels[index]) }
+        } else Icon(icons[index], labels[index])
+    }
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val rail = (maxWidth >= 480.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
         val compact = maxHeight < 480.dp
@@ -41,7 +47,7 @@ import androidx.compose.ui.unit.dp
                         destinations.forEach { i ->
                             val label = labels[i]
                             NavigationRailItem(selected = tab == i,onClick = { onTabChange(i) },
-                                icon = { Icon(icons[i],label) },
+                                icon = { destinationIcon(i) },
                                 label = if (compact) null else { { Text(label) } },
                                 modifier = Modifier.testTag("destination-$i"))
                         }
@@ -67,7 +73,7 @@ import androidx.compose.ui.unit.dp
                                 destinations.forEach { i ->
                                     val label = labels[i]
                                     NavigationBarItem(selected = tab == i,onClick = { onTabChange(i) },
-                                        icon = { Icon(icons[i],label) },
+                                        icon = { destinationIcon(i) },
                                         label = { Text(label,fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium) },
                                         modifier = Modifier.testTag("destination-$i"))
                                 }

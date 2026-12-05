@@ -20,6 +20,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -37,7 +43,7 @@ import java.time.temporal.ChronoUnit
     var copied by rememberSaveable { mutableStateOf(false) }
     var linkError by remember { mutableStateOf<String?>(null) }
     val updates = remember { JSONArray(context.assets.open("updates.json").bufferedReader().use { it.readText() }).objects() }
-    val since = remember { ChronoUnit.DAYS.between(LocalDate.of(2025,12,2),LocalDate.now()).coerceAtLeast(0) }
+    val since = remember { ChronoUnit.DAYS.between(studySiteOpeningDay,LocalDate.now()).coerceAtLeast(0) }
     fun open(url: String) {
         linkError = null
         runCatching { uri.openUri(url) }.onFailure { linkError = "无法打开链接，请检查浏览器设置。" }
@@ -86,7 +92,7 @@ import java.time.temporal.ChronoUnit
             if (updatesExpanded) {
                 itemsIndexed(updates,key = { index,update -> "update-$index-${update.optString("date")}" }) { _,update ->
                     AboutSection(update.optString("date")) {
-                        update.optJSONArray("content")?.strings()?.forEach { Text(it,style = MaterialTheme.typography.bodyMedium) }
+                        update.optJSONArray("content")?.strings()?.forEach { UpdateText(it,::open) }
                         update.optJSONArray("images")?.strings()?.forEach { image ->
                             AsyncImage("$STUDY_SITE$image","${update.optString("date")} 更新配图",Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(16.dp)),contentScale = ContentScale.Fit)
                         }
@@ -111,6 +117,22 @@ import java.time.temporal.ChronoUnit
             }
         }
     }
+}
+
+private val updateLink = Regex("""\[([^\]]+)]\((https?://[^\s)]+)\)""")
+
+@Composable private fun UpdateText(line: String, onLink: (String) -> Unit) {
+    val style = TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+    Text(buildAnnotatedString {
+        var next = 0
+        for (match in updateLink.findAll(line)) {
+            append(line.substring(next, match.range.first))
+            val (label, url) = match.destructured
+            withLink(LinkAnnotation.Url(url, style, linkInteractionListener = { onLink(url) })) { append(label) }
+            next = match.range.last + 1
+        }
+        append(line.substring(next))
+    }, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable private fun AboutSection(title: String,content: @Composable ColumnScope.() -> Unit) {

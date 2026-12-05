@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.YearMonth
 
-@Composable fun RecordsScreen(logs: Map<String,DayLog>,todos: List<Todo>) {
+@Composable fun RecordsScreen(logs: Map<String,DayLog>,todos: List<Todo>,onYearlyReport: (() -> Unit)? = null) {
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var dayKey by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val month = YearMonth.parse(monthKey)
@@ -38,6 +38,13 @@ import java.time.YearMonth
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatCard("${month.monthValue} 月专注","${totalMs / 60_000}","分钟",Icons.Rounded.AutoAwesome,Modifier.weight(1f))
             StatCard("${month.monthValue} 月番茄","$totalSessions","个",Icons.Rounded.LocalFlorist,Modifier.weight(1f),false)
+        }
+        if (onYearlyReport != null) {
+            FilledTonalButton(onClick = onYearlyReport, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.BarChart, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("年度回顾")
+            }
         }
         Surface(shape = RoundedCornerShape(32.dp),color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.padding(18.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {

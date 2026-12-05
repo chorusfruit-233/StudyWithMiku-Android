@@ -73,6 +73,10 @@ class MainActivity : ComponentActivity() {
     var communityPage by rememberSaveable { mutableIntStateOf(0) }
     var player by remember { mutableStateOf(false) }
     var chatSheet by remember { mutableStateOf(false) }
+    val reportAccount by app.auth.state.collectAsStateWithLifecycle()
+    var yearlyReport by rememberSaveable(reportAccount.userId,reportAccount.expiresAt,reportAccount.expired) { mutableStateOf(false) }
+    val seenFeatures = remember { app.getSharedPreferences("seen_features",0) }
+    var recordsUnread by remember { mutableStateOf(!seenFeatures.getBoolean("yearly_report_2026",false)) }
     LaunchedEffect(prefs.musicEnabled) {
         if (!prefs.musicEnabled) { if (tab == 1) tab = 0; player = false }
     }
@@ -118,6 +122,12 @@ class MainActivity : ComponentActivity() {
         } else app.timer.toggle()
     }
     val visibleTab = if (!prefs.musicEnabled && tab == 1) 0 else tab
+    LaunchedEffect(visibleTab) {
+        if (visibleTab == 3 && recordsUnread) {
+            recordsUnread = false
+            seenFeatures.edit().putBoolean("yearly_report_2026",true).apply()
+        }
+    }
     AdaptiveAppScaffold(visibleTab,{ tab = it },snackbar,
         title = {
             Row(Modifier.weight(1f),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -135,6 +145,7 @@ class MainActivity : ComponentActivity() {
             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Tune,"设置") }
         },
         musicEnabled = prefs.musicEnabled,
+        recordsUnread = recordsUnread,
         miniPlayer = if (!prefs.musicEnabled || playback.songId == null) null else { compact ->
             MiniPlayer(library.songs.find { it.id == playback.songId },playback,music,compact = compact) { player = true }
         },
@@ -144,7 +155,7 @@ class MainActivity : ComponentActivity() {
                 0 -> FocusScreen(prefs,timer,logs,todos,app.store,app.timer,app.extras,::toggleTimer)
                 1 -> if (prefs.musicEnabled) LibraryScreen(library,playback,app.store,music,app.onlineMusic,::message) { player = true }
                 2 -> TasksScreen(todos,app.store) { content -> if (!app.auth.state.value.loggedIn) app.openLogin() else if (app.chat.sendChat(content,app.extras.messageLocation())) { communityPage = 0; tab = 4; message("已加入聊天发送队列") } else message("连接成功后再分享") }
-                3 -> RecordsScreen(logs,todos)
+                3 -> RecordsScreen(logs,todos,onYearlyReport = { yearlyReport = true })
                 else -> CommunityScreen(app,music,::message,communityPage,{ communityPage = it }) { player = true }
             }
         }
@@ -156,6 +167,7 @@ class MainActivity : ComponentActivity() {
         batteryGuidance = false; openAppSystemSettings()
     })
     if (about) AboutSheet { about = false }
+    if (yearlyReport && visibleTab == 3) StudyReportSheet(load = { loadStudyReport(app) }) { yearlyReport = false }
     if (player && prefs.musicEnabled) PlayerSheet(library,playback,app.store,music,onShare = { song ->
         if (!app.auth.state.value.loggedIn) app.openLogin()
         else if (app.chat.sendChat(StudyProtocol.songShare(song) ?: "",app.extras.messageLocation())) { player = false; chatSheet = false; communityPage = 0; tab = 4; message("已加入聊天发送队列") }

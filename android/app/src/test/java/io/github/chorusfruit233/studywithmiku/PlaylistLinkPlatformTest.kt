@@ -1,5 +1,9 @@
 package io.github.chorusfruit233.studywithmiku
 
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -47,5 +51,28 @@ class PlaylistLinkPlatformTest {
     @Test fun recognizesOfficialLinksWithoutAScheme() {
         assertEquals("tencent",playlistLinkPlatform("y.qq.com/n/ryqq/playlist/42"))
         assertEquals("netease",playlistLinkPlatform("music.163.com/#/playlist?id=42"))
+    }
+
+    @Test fun extractsIdAndPlatformFromTheSameLinkInShareText() {
+        val text = "详情 https://example.test/?id=123456  歌单：https://y.qq.com/n/yqq/playsquare/7455666076.html。来听！"
+        assertEquals(PlaylistPaste("7455666076", "tencent"), playlistPaste(text))
+        assertNull(playlistPaste("https://music.163.com/playlist?id=123456x").id)
+    }
+
+    @Test fun expandsProviderShortLinksWithoutContactingTheFinalDestination() {
+        val short = requireNotNull(playlistPaste("分享歌单 https://163cn.tv/fixture").shortUrl)
+        val requested = mutableListOf<String>()
+        var location = "https://music.163.com/#/playlist?id=6957642654"
+        val redirects = PlaylistRedirects(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requested.add(request.url.host)
+            assertNull(request.header("Authorization"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(302).message("Found")
+                .header("Location", location).body("".toResponseBody()).build()
+        }.build())
+        assertEquals(PlaylistPaste("6957642654", "netease"), redirects.resolve(short))
+        location = "https://example.test/playlist/42"
+        assertNull(redirects.resolve(short))
+        assertEquals(listOf("163cn.tv", "163cn.tv"), requested)
     }
 }
