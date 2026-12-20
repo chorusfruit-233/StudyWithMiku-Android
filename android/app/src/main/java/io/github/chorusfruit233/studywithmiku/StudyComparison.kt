@@ -9,8 +9,9 @@ internal object StudyComparison {
     fun same(a: CloudStudy,b: CloudStudy) = StudyProtocol.sameStudy(normalized(a),normalized(b))
 
     private fun normalized(study: CloudStudy): CloudStudy {
-        val data = StudyProtocol.deepCopy(study.data).apply { remove("revision") }
-        val calendar = StudyProtocol.deepCopy(study.calendar)
+        // The service can refresh these fields even if the writable documents did not change.
+        val data = StudyProtocol.deepCopy(study.data).apply { remove("revision"); remove("updated_at") }
+        val calendar = StudyProtocol.deepCopy(study.calendar).apply { remove("updated_at") }
         fun JSONObject.objectAt(key: String) = optJSONObject(key) ?: JSONObject().also { put(key,it) }
         fun JSONObject.defaults(vararg values: Pair<String,Any>) {
             values.forEach { (key,value) -> if (!has(key) || isNull(key)) put(key,value) }

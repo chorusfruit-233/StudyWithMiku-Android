@@ -2,6 +2,12 @@
 
 本次基线为 2026-12-20 核对的上游 main [5e14821f94c90195990117a3ac45833c90cc4fca](https://github.com/shshouse/StudyWithMiku/commit/5e14821f94c90195990117a3ac45833c90cc4fca)。
 
+## 1.2.22 · 原站部署与上传兼容
+
+- 2026-12-20 核对 [原站公开脚本](https://study.mikumod.com/assets/index-Co0V2Qoy.js)，`VITE_WS_URL` 已变更为 `wss://online.study.mikumods.com/ws`。聊天室、`/playlist-name` 与 `/me/stats` 统一使用新域名。学习资料 API 仍为 `https://mikumods.com`。
+- 根据 `PomodoroTimer.vue` 的秒级计时逻辑，上传前将累计、今日和日历时长转换为整秒。计时设置仍按分钟传输，手机保留毫秒。遇到版本冲突时，按实际上传的整秒合并新增时长。
+- 上传学习资料返回 HTTP 500 后只回读核对，不重复发送本次写入。必须同时匹配统计、待办和设置，带版本的写入还需确认版本递增。未能核实时保留原错误，响应含有效的 Cloudflare 请求编号时显示编号。
+
 ## 1.2.21 · 同步、聊天地区和歌单接口
 
 相对 [`1451033`](https://github.com/shshouse/StudyWithMiku/compare/1451033...5e14821) 新增 12 个提交，涉及 13 个文件。原作 Node 测试 64 项通过。

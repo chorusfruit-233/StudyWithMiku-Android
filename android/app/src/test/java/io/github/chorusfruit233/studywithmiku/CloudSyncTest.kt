@@ -353,4 +353,60 @@ class CloudSyncTest {
         assertFalse(store.pendingStudyUpload)
         assertTrue(StudyProtocol.sameStudy(study(190,"edited during upload"),api.remote))
     }
+
+    @Test fun confirmedWholeSecondsKeepLocalRemainderWithoutAutoUploadLoop() = scenario {
+        val api = Api(study(100))
+        val store = Store(api.remote)
+        val sync = coordinator(store,api)
+        runCurrent()
+        store.local.data.getJSONObject("stats").put("totalStudyTime",101.999)
+        store.local.calendar.getJSONObject("dailyLog").getJSONObject("2026-10-07").put("studyTime",101.999)
+        store.revision.value++
+        store.autoSync = true
+        var uploads = 0
+        api.onUpload = { _,_ ->
+            uploads++
+            api.remote = study(101)
+            copy(api.remote)
+        }
+        sync.syncNow()
+        runCurrent()
+        assertNull(sync.state.value.error)
+        assertFalse(store.pendingStudyUpload)
+        assertEquals(101.999,store.local.data.getJSONObject("stats").getDouble("totalStudyTime"),0.0)
+        assertEquals(101.999,store.local.calendar.getJSONObject("dailyLog").getJSONObject("2026-10-07").getDouble("studyTime"),0.0)
+        sync.close()
+        val reopened = coordinator(store,api)
+        runCurrent()
+        assertNull(reopened.state.value.conflict)
+        advanceTimeBy(61_000)
+        runCurrent()
+        assertEquals(1,uploads)
+        assertEquals(101.999,store.local.data.getJSONObject("stats").getDouble("totalStudyTime"),0.0)
+    }
+
+    @Test fun wholeSecondRebaseIncludesRemainderAndTimeRecordedWhileUploadingExactlyOnce() = scenario {
+        fun withTime(seconds: Double) = study(0).apply {
+            data.getJSONObject("stats").put("totalStudyTime",seconds).put("todayStudyTime",seconds).put("lastDate","2026-10-07")
+            calendar.getJSONObject("dailyLog").getJSONObject("2026-10-07").put("studyTime",seconds)
+        }
+        val api = Api(withTime(100.0))
+        val store = Store(api.remote)
+        val sync = coordinator(store,api)
+        runCurrent()
+        store.local = withTime(160.875)
+        store.revision.value++
+        api.onUpload = { _,_ ->
+            store.local = withTime(161.125)
+            store.revision.value++
+            withTime(190.0)
+        }
+        sync.syncNow()
+        runCurrent()
+        val stats = store.local.data.getJSONObject("stats")
+        assertEquals(191.125,stats.getDouble("totalStudyTime"),0.0)
+        assertEquals(191.125,stats.getDouble("todayStudyTime"),0.0)
+        assertTrue(store.pendingStudyUpload)
+        assertEquals(190.0,store.cloud!!.data.getJSONObject("stats").getDouble("totalStudyTime"),0.0)
+    }
 }

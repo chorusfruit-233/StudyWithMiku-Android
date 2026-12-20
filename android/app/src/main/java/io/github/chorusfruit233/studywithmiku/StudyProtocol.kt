@@ -18,7 +18,10 @@ const val STUDY_SITE = "https://study.mikumod.com"
 const val ACCOUNT_SITE = "https://mikumod.com"
 // Public web deployment uses a separate origin for study data and user profiles.
 const val ACCOUNT_API_SITE = "https://mikumods.com"
-const val STUDY_WS = "wss://online.study.mikugame.cc/ws"
+// The website deploys chat, playlist lookup and report stats on the same Worker.
+private const val STUDY_WORKER_HOST = "online.study.mikumods.com"
+internal const val STUDY_WORKER = "https://$STUDY_WORKER_HOST"
+const val STUDY_WS = "wss://$STUDY_WORKER_HOST/ws"
 val LOGIN_URL = "$ACCOUNT_SITE/login?redirect=study&callback=${URLEncoder.encode(STUDY_SITE,"UTF-8")}"
 data class TokenClaims(val userId: String, val username: String, val expiresAt: Long)
 data class ChatMessage(val id: String, val userId: String, val username: String, val content: String,

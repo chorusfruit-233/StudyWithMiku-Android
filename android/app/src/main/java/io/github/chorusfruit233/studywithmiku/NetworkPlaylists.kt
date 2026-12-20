@@ -31,7 +31,7 @@ object NetworkPlaylistCatalog {
 }
 
 /** Optional naming service added upstream; failure never prevents a valid playlist from loading. */
-class PlaylistNameService(private val baseUrl: String = "https://online.study.mikugame.cc",
+class PlaylistNameService(private val baseUrl: String = STUDY_WORKER,
     client: OkHttpClient = StudyNetwork.client) {
     private val client = client.newBuilder().callTimeout(4,TimeUnit.SECONDS).connectTimeout(4,TimeUnit.SECONDS)
         .readTimeout(4,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()

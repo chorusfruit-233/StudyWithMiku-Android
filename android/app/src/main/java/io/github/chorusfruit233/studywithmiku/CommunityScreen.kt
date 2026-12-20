@@ -304,8 +304,8 @@ internal fun chatDisplayName(message: ChatMessage,profile: UserProfile?) = profi
             }
             if (sync.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val pending = remember(logs,revision,sync) {
-                sync.ready && (app.store.pendingStudyUpload || app.store.lastCloudStudy()?.let {
-                    !StudyComparison.same(app.store.studySnapshot(),it)
+                sync.ready && (app.store.pendingStudyUpload || app.store.lastAppliedStudy()?.let {
+                    !StudyProtocol.sameLocalStudy(app.store.studySnapshot(),it)
                 } != false)
             }
             Text(when {

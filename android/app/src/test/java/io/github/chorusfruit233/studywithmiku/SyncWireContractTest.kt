@@ -33,8 +33,35 @@ class SyncWireContractTest {
         assertEquals(setOf("dailyLog","plans"),calendar.keys().asSequence().toSet())
         assertEquals("keep",data.getJSONArray("todos").getJSONObject(0).getString("extra"))
         assertEquals("keep",calendar.getJSONObject("dailyLog").getJSONObject("2026-10-10").getString("extra"))
-        assertEquals(1.001,data.getJSONObject("stats").getDouble("totalStudyTime"),0.0)
+        assertEquals(1.0,data.getJSONObject("stats").getDouble("totalStudyTime"),0.0)
+        assertEquals(1.0,calendar.getJSONObject("dailyLog").getJSONObject("2026-10-10").getDouble("studyTime"),0.0)
+        assertEquals(6.1,data.getJSONObject("settings").getDouble("focusDuration"),0.0)
         assertEquals(before,study.data.toString()+study.calendar.toString())
+    }
+
+    @Test fun fractionalNativeTimeCanSyncToAnIntegerSecondsService() = mock { server,api ->
+        val stats = JSONObject("""{"totalStudyTime":83.453,"todayStudyTime":0.999,"totalPomodoros":1}""")
+        val daily = JSONObject("""{"2026-12-20":{"studyTime":0.999,"pomodoros":1,"extra":8.5}}""")
+        val local = CloudStudy(JSONObject().put("stats",stats),JSONObject().put("dailyLog",daily))
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                val doc = JSONObject(request.body.clone().readUtf8())
+                val values = if (request.path == "/api/study/data") {
+                    val counters = doc.getJSONObject("stats")
+                    listOf(counters.get("totalStudyTime"),counters.get("todayStudyTime"))
+                } else listOf(doc.getJSONObject("dailyLog").getJSONObject("2026-12-20").get("studyTime"))
+                return MockResponse().setResponseCode(if (values.all { it is Int || it is Long }) 204 else 500)
+            }
+        }
+        val saved = api.push("fixture-token",local,CloudStudy())
+        assertEquals(2,server.requestCount)
+        assertEquals(83,saved.data.getJSONObject("stats").getInt("totalStudyTime"))
+        assertEquals(0,saved.data.getJSONObject("stats").getInt("todayStudyTime"))
+        val day = saved.calendar.getJSONObject("dailyLog").getJSONObject("2026-12-20")
+        assertEquals(0,day.getInt("studyTime"))
+        assertEquals(8.5,day.getDouble("extra"),0.0)
+        assertEquals(83.453,stats.getDouble("totalStudyTime"),0.0)
+        assertEquals(0.999,daily.getJSONObject("2026-12-20").getDouble("studyTime"),0.0)
     }
 
     @Test fun uploadUsesOriginalExactJsonContentTypeUtf8AndBearerWithoutCookies() = mock { server,api ->

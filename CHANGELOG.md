@@ -2,6 +2,12 @@
 
 当前公开正式版为 v1.2.21。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.21) · [验证记录](android/VALIDATION.md)
 
+## 1.2.22
+
+- 修复聊天室反复重连，切换到原站正在使用的服务地址。年度回顾聊天统计和自定义歌单名称也使用新地址。
+- 修正学习时长上传格式。累计、今日和每日学习时长按原站的整秒格式上传，手机上仍保留毫秒。
+- 上传学习资料遇到 HTTP 500 时自动回读核对，确认保存后继续同步日历。无法确认时保留本机资料和失败提示，服务提供请求编号时一并显示。
+
 ## 1.2.21
 
 - 跟进上游 main 的 [12 个提交](https://github.com/shshouse/StudyWithMiku/compare/1451033...5e14821)。

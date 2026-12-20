@@ -164,7 +164,10 @@ class CloudSync(private val store: StudySyncStore,private val timer: StudySyncTi
         timer.flush()
         val current = store.studySnapshot()
         val changedWhileUploading = store.revision.value != revision || !StudyProtocol.sameLocalStudy(current,snapshot)
-        val merged = StudyDataMerge.merge(snapshot.data,current.data,saved.data)
+        // Rebase from what was actually sent. The local sub-second remainder and time earned
+        // while the request was in flight both belong on top of the server's whole seconds.
+        val sent = StudyUploadTime.data(snapshot.data)
+        val merged = StudyDataMerge.merge(sent,current.data,saved.data)
         val old = StudyDataMerge.merge(null,current.data,current.data)
         if (!StudyProtocol.sameJson(old,merged)) store.applyUploadedStudy(CloudStudy(merged,current.calendar))
         remoteBaseline = saved
@@ -172,8 +175,9 @@ class CloudSync(private val store: StudySyncStore,private val timer: StudySyncTi
         store.rememberCloud(if (partial) CloudStudy(saved.data,current.calendar) else saved)
         val projected = store.studySnapshot()
         // Importing merged today counters may also update the native daily log; upload that calendar change next.
-        val pending = partial || changedWhileUploading || !StudyComparison.same(projected,saved) ||
-            !StudyProtocol.sameJson(projected.calendar,saved.calendar)
+        val upload = StudyUploadTime.project(projected)
+        val pending = partial || changedWhileUploading || !StudyComparison.same(upload,saved) ||
+            !StudyProtocol.sameJson(upload.calendar,saved.calendar)
         store.rememberAppliedStudy(projected,pendingUpload = pending)
         lastRevision = if (pending) -1L else store.revision.value
     }

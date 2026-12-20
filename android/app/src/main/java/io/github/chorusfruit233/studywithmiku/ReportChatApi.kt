@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
 
 /** Optional report enrichment from the original account-scoped Worker endpoint. */
 internal class ReportChatApi(
-    baseUrl: String = STUDY_WS.replaceFirst("wss://", "https://").removeSuffix("/ws"),
+    baseUrl: String = STUDY_WORKER,
     client: OkHttpClient = StudyNetwork.client,
 ) {
     private val endpoint = "${baseUrl.trimEnd('/')}/me/stats"

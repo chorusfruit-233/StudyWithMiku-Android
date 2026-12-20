@@ -1,14 +1,13 @@
 Study With Miku 非官方原生 Android 移植，支持 Android 8.0 及以上。
 
-- 跟进上游 main 的 [12 个提交](https://github.com/shshouse/StudyWithMiku/compare/1451033...5e14821)。
-- 新账号首次上传按原站协议处理。无版本号的学习资料因时长校验返回 HTTP 400 时，应用会单独补传待办和设置，并提示哪些记录仍在本机。
-- 默认网络歌单遇到超时、空歌单或无效响应时，自动尝试原站备用接口。聊天歌曲封面跟随可用接口，已有缓存仍可使用。自定义接口独立使用。
-- 聊天地区支持两路 IP 查询和原站最新地名表。关闭“聊天时显示地区”后停止查询，重连时待发消息也会隐藏地区。
+- 修复聊天室反复重连，切换到原站正在使用的服务地址。年度回顾聊天统计和自定义歌单名称也使用新地址。
+- 修正学习时长上传格式。累计、今日和每日学习时长按原站的整秒格式上传，手机上仍保留毫秒。
+- 上传学习资料遇到 HTTP 500 时自动回读核对，确认保存后继续同步日历。无法确认时保留本机资料和失败提示，服务提供请求编号时一并显示。
 
-`StudyWithMiku-Android-1.2.21-release.apk` 沿用原包名与固定证书，可覆盖升级已有正式版。附带 APK 校验值、公开证书和检查报告。
+升级后可直接在「社区 → 账号与同步」点击「上传本地资料」重试。若弹出资料选择框，请先核对两边的记录，选择“使用云端资料”会替换本地学习资料。
+
+`StudyWithMiku-Android-1.2.22-release.apk` 沿用原包名与固定证书，可覆盖升级已有正式版。附带 APK 校验值、公开证书和检查报告。
 
 [更新记录](https://github.com/chorusfruit-233/StudyWithMiku-Android/blob/main/CHANGELOG.md) · [验证记录](https://github.com/chorusfruit-233/StudyWithMiku-Android/blob/main/android/VALIDATION.md)
-
-Debug 和 Release 各通过 155 项单元测试，Android 15 和 17 模拟器各通过 63 项设备测试。账号写入使用模拟服务。
 
 移植遵循 GPL-3.0。感谢原作者 [SHSHOUSE](https://github.com/shshouse/StudyWithMiku)。

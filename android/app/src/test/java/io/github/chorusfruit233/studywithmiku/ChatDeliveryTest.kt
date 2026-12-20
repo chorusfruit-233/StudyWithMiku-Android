@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
 import okhttp3.*
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.ByteString
 import org.json.JSONObject
 import org.junit.After
@@ -45,6 +46,36 @@ class ChatDeliveryTest {
         }
         fun receive(json: String) { listener.onMessage(socket,json) }
     }
+    @Test fun deploymentUsesCurrentWorkerForChatPlaylistNamesAndReportStats() {
+        val factory = Factory()
+        val chat = ChatClient(Account(),StudyApi(),factory)
+        try {
+            chat.start()
+            val request = factory.socket.request()
+            val origin = "https://online.study.mikumods.com"
+            assertEquals("wss://online.study.mikumods.com/ws",STUDY_WS)
+            assertEquals("$origin/ws",request.url.toString())
+            assertEquals("https://study.mikumod.com",request.header("Origin"))
+            assertNull(request.header("Authorization"))
+            factory.open()
+            val auth = factory.socket.frames.map { JSONObject(it) }.single { it.getString("type") == "auth" }
+            assertEquals("fixture-token",auth.getString("token"))
+
+            val requests = mutableListOf<Request>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                requests += chain.request()
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("""{"messages":7,"name":"Test"}""".toResponseBody()).build()
+            }.build()
+            assertEquals("Test",PlaylistNameService(client = client).fetch("netease","42"))
+            assertEquals(7L,ReportChatApi(client = client).fetch("fixture-token")!!.messages)
+            assertEquals("$origin/playlist-name?platform=netease&id=42",requests.first().url.toString())
+            assertNull(requests.first().header("Authorization"))
+            assertEquals("$origin/me/stats",requests.last().url.toString())
+            assertEquals("Bearer fixture-token",requests.last().header("Authorization"))
+        } finally { chat.close() }
+    }
+
     @Test fun initialAndRepeatedHistoryPreserveLiveMessagesAndRemoveDuplicates() {
         val factory = Factory(); val chat = ChatClient(Account(),StudyApi(),factory)
         try {

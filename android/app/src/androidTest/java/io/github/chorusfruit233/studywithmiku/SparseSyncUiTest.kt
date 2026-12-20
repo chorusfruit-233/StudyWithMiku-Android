@@ -34,7 +34,7 @@ class SparseSyncUiTest {
         "dailyLog":{"2026-10-08":{"studyTime":90.008,"pomodoros":1,"remoteField":"keep"}},"plans":{},"updated_at":"metadata"
     }"""))
 
-    private fun scenario(failFirstCalendarUpload: Boolean) {
+    private fun scenario(failFirstCalendarUpload: Boolean,keepLocalAfter500: Boolean = false) {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "sparse_sync_${UUID.randomUUID()}"
         val context = object : ContextWrapper(target) {
@@ -54,18 +54,36 @@ class SparseSyncUiTest {
                         malformedRequests.incrementAndGet(); return MockResponse().setResponseCode(500)
                     }
                     val calendar = request.path == "/api/study/calendar"
-                    if (request.method == "GET") return MockResponse().setBody(
-                        JSONObject().put("data",if (calendar) remote.calendar else remote.data).toString())
+                    if (request.method == "GET") {
+                        val saved = if (calendar) uploadedCalendar.get() else uploadedData.get()
+                        val original = if (calendar) remote.calendar else remote.data
+                        val result = StudyProtocol.deepCopy(original)
+                        if (saved != null) {
+                            saved.keys().forEach { key -> result.put(key,saved.get(key)) }
+                            result.put("updated_at","new timestamp")
+                        }
+                        return MockResponse().setBody(JSONObject().put("data",result).toString())
+                    }
                     val payload = JSONObject(request.body.readUtf8())
                     val keys = if (calendar) setOf("dailyLog","plans") else setOf("stats","todos","settings")
                     if (request.method != "PUT" || request.getHeader("Content-Type") != "application/json" || payload.keys().asSequence().toSet() != keys) {
                         malformedRequests.incrementAndGet(); return MockResponse().setResponseCode(500)
                     }
+                    val time = if (calendar) payload.getJSONObject("dailyLog").getJSONObject("2026-10-07").get("studyTime")
+                        else payload.getJSONObject("stats").get("totalStudyTime")
+                    if (time !is Int && time !is Long) {
+                        malformedRequests.incrementAndGet()
+                        return MockResponse().setResponseCode(500)
+                    }
                     if (calendar) {
                         calendarWrites.incrementAndGet()
                         if (rejectCalendar.get()) return MockResponse().setResponseCode(500)
                         uploadedCalendar.set(payload)
-                    } else { dataWrites.incrementAndGet(); uploadedData.set(payload) }
+                    } else {
+                        dataWrites.incrementAndGet()
+                        uploadedData.set(payload)
+                        if (keepLocalAfter500) return MockResponse().setResponseCode(500)
+                    }
                     return MockResponse().setResponseCode(204)
                 }
             }
@@ -96,8 +114,8 @@ class SparseSyncUiTest {
                     }
                 }
                 compose.waitUntil(15_000) { controller.state.value.conflict != null }
-                compose.onNodeWithText("合并本地与云端").performScrollTo().performClick()
-                if (!failFirstCalendarUpload) saveDesignScreenshot("sync-sparse-merge")
+                compose.onNodeWithText(if (keepLocalAfter500) "保留本地资料" else "合并本地与云端").performScrollTo().performClick()
+                if (!failFirstCalendarUpload && !keepLocalAfter500) saveDesignScreenshot("sync-sparse-merge")
                 compose.onNodeWithText("确认选择").performClick()
                 compose.waitUntil(15_000) {
                     !controller.state.value.busy && controller.state.value.ready && dataWrites.get() >= 1 && calendarWrites.get() >= 1
@@ -106,10 +124,13 @@ class SparseSyncUiTest {
                     assertEquals(0,malformedRequests.get())
                     assertEquals(1,dataWrites.get()); assertEquals(1,calendarWrites.get())
                     assertEquals(60_001L,store.logs.value["2026-10-07"]!!.millis)
-                    assertEquals(90_008L,store.logs.value["2026-10-08"]!!.millis)
+                    if (keepLocalAfter500) assertNull(store.logs.value["2026-10-08"])
+                    else assertEquals(90_008L,store.logs.value["2026-10-08"]!!.millis)
+                    assertEquals(300,uploadedData.get()!!.getJSONObject("stats").getInt("totalStudyTime"))
                     assertEquals(300_125L,store.studyTotals().millis)
                     assertEquals("Local task",store.todos.value.single().text)
-                    assertEquals("keep",uploadedData.get()!!.getJSONArray("todos").getJSONObject(0).getString("remoteField"))
+                    val field = if (keepLocalAfter500) "localField" else "remoteField"
+                    assertEquals("keep",uploadedData.get()!!.getJSONArray("todos").getJSONObject(0).getString(field))
                     assertEquals("read metadata",store.studySnapshot().data.getString("serverOnly"))
                 }
                 if (failFirstCalendarUpload) {
@@ -129,7 +150,19 @@ class SparseSyncUiTest {
                     assertFalse(reopened.pendingStudyUpload)
                     assertEquals(300_125L,reopened.studyTotals().millis)
                     assertEquals("keep",uploadedCalendar.get()!!.getJSONObject("dailyLog").getJSONObject("2026-10-07").getString("localField"))
-                    assertEquals("keep",uploadedCalendar.get()!!.getJSONObject("dailyLog").getJSONObject("2026-10-08").getString("remoteField"))
+                    if (!keepLocalAfter500) assertEquals("keep",uploadedCalendar.get()!!.getJSONObject("dailyLog").getJSONObject("2026-10-08").getString("remoteField"))
+                    assertEquals(60,uploadedCalendar.get()!!.getJSONObject("dailyLog").getJSONObject("2026-10-07").getInt("studyTime"))
+                }
+                if (keepLocalAfter500) {
+                    compose.runOnIdle { controller.pull() }
+                    compose.waitUntil(15_000) { !controller.state.value.busy }
+                    compose.runOnIdle {
+                        assertNull(controller.state.value.error)
+                        assertNull(controller.state.value.conflict)
+                        assertEquals(300_125L,MikuStore(context).studyTotals().millis)
+                        assertEquals(1,dataWrites.get())
+                        assertEquals(1,calendarWrites.get())
+                    }
                 }
             } finally {
                 compose.runOnIdle { sync?.close() }
@@ -139,5 +172,7 @@ class SparseSyncUiTest {
     }
 
     @Test fun mergeOfOneSidedDatesUploadsOriginalWireFormatAndSurvivesRecreation() = scenario(false)
+    @Test fun keepLocalVerifiesCommitted500AndPreservesMillisecondsOnNextPull() =
+        scenario(failFirstCalendarUpload = false,keepLocalAfter500 = true)
     @Test fun failedCalendarUploadNamesTheStepPreservesLocalDataAndAllowsRetry() = scenario(true)
 }
