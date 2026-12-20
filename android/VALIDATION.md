@@ -1,10 +1,17 @@
 # 验证记录
 
-## 公开发布状态（2026-12-05 核对）
+## 公开发布状态（2026-12-20 核对）
 
-GitHub 已于 `2026-12-05T10:50:02Z` 将 v1.2.20 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.20)
+GitHub 已于 `2026-12-20T07:26:41Z` 将 v1.2.21 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.21)
 
 下文按版本记录构建、测试结果和验收范围。部分历史报告和截图随源码保存。
+
+## 1.2.21 同步、聊天地区和歌单接口
+
+- 对齐上游 `5e14821`，上游 64 项测试通过。核对 APK 的地区表与原作 Worker，280 个有效地名一致。[上游适配记录](UPSTREAM.md)
+- 构建提交为 `f613fbfc468bd6843f544c49fc3301366539a568`，versionCode=24。Debug 和签名 Release 各通过 155 项单元测试，Lint 无错误。覆盖新账号首次写入、时长校验失败后补传、版本冲突保护、地区查询与歌单接口切换。[Debug 构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/50595012425) · [签名构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/50595012290)
+- Android 15 和 17 模拟器各通过 63 项设备测试，包含部分上传后的跨账号存储和关闭地区分享后清除缓存。同步使用模拟服务与合成资料，未向真实账号写入数据。两个原站公开歌单接口实测各返回 124 首默认歌曲，Android 解析后缓存标识逐项匹配。
+- 已核验签名、包名、版本、调试状态和 ZIP 对齐。APK SHA-256 为 `337af1b4cc319b5a8b487f6f1a1c7c4a160e59c64fc08ec296e42d10edbf497b`。标签指向构建提交，4 个附件摘要均与本地下载文件一致。[发布工作流](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/50596378898)
 
 ## 1.2.20 年度回顾与歌单更新
 

@@ -9,4 +9,6 @@ Study With Miku 非官方原生 Android 移植，支持 Android 8.0 及以上。
 
 [更新记录](https://github.com/chorusfruit-233/StudyWithMiku-Android/blob/main/CHANGELOG.md) · [验证记录](https://github.com/chorusfruit-233/StudyWithMiku-Android/blob/main/android/VALIDATION.md)
 
+Debug 和 Release 各通过 155 项单元测试，Android 15 和 17 模拟器各通过 63 项设备测试。账号写入使用模拟服务。
+
 移植遵循 GPL-3.0。感谢原作者 [SHSHOUSE](https://github.com/shshouse/StudyWithMiku)。
