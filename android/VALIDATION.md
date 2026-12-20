@@ -2,9 +2,16 @@
 
 ## 公开发布状态（2026-12-20 核对）
 
-GitHub 已于 `2026-12-20T07:26:41Z` 将 v1.2.21 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.21)
+GitHub 已于 `2026-12-20T07:55:53Z` 将 v1.2.22 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.22)
 
 下文按版本记录构建、测试结果和验收范围。部分历史报告和截图随源码保存。
+
+## 1.2.22 聊天室连接与学习资料上传
+
+- 原站部署脚本 `index-Co0V2Qoy.js` 的 SHA-256 为 `b9eb2cdfa11b7f8ea7e84863e10d3577566492890ff1d2f84fa447f8e15447ac`。核对环境配置后，使用 Android 的 `ChatClient` 和 OkHttp 5.5.0 JVM 版匿名连接新地址，收到在线人数和 50 条历史消息，再成功加载 50 条更早的消息。50 秒后仍在线。未登录发言。[上游适配记录](UPSTREAM.md)
+- 在 1.2.21 代码上复现旧域名及小数秒上传问题。使用仅接受整秒的模拟服务，旧版触发学习资料 HTTP 500，修复后通过。用合成数据分别执行原站 `useStudySync.js` 和 Android `StudyApi`，对照首次、旧协议、版本校验和冲突重试共 9 次 PUT，目标地址、关键请求头与 JSON 内容匹配。未向真实账号写入资料，无法据此确定原站内部的错误原因。
+- 构建提交为 `7b5754da2c1e38a91d34803f6f4c3024dc0a6fd4`，versionCode=25。Debug 和签名 Release 各通过 163 项单元测试，Lint 无错误。Android 15、17 模拟器各通过 64 项设备测试。新增用例操作“保留本地资料”，模拟服务保存后返回 500，验证回读确认、日历续传和本地毫秒精度。[Debug 构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/50597755905) · [签名构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/50597755862)
+- 重新下载 APK，核对新域名、固定证书、包名、版本、调试状态及 ZIP 对齐。APK SHA-256 为 `ffaf391ac190c032b5d618ca8cc64990f979d09d22c1dfbb163a2b02c1100c38`。发布标签指向上述构建提交，4 个公开附件的摘要全部匹配。[发布工作流](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/50598928153)
 
 ## 1.2.21 同步、聊天地区和歌单接口
 
