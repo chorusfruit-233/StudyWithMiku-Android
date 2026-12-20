@@ -32,11 +32,11 @@ class MikuApplication : Application(), SingletonImageLoader.Factory {
         val api = StudyApi()
         auth = StudyAuth(this,api)
         val chatDisk = getSharedPreferences("chat_outbox",MODE_PRIVATE)
-        chat = ChatClient(auth,api,outbox = ChatOutbox(
+        extras = OnlineExtras(this)
+        chat = ChatClient(auth,api,filterLocation = extras::filterLocation,outbox = ChatOutbox(
             read = { chatDisk.getString("entries","[]") ?: "[]" },
             write = { chatDisk.edit().putString("entries",it).commit() }))
         sync = CloudSync(store,timer,auth,api)
-        extras = OnlineExtras(this)
         sync.start()
     }
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context).components {

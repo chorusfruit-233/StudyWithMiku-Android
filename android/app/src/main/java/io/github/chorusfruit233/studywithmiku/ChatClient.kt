@@ -12,7 +12,8 @@ data class ChatState(val connected: Boolean = false,val authenticated: Boolean =
     val pending: List<ChatDraft> = emptyList(),val drafts: List<ChatDraft> = emptyList())
 data class UserProfile(val username: String = "",val avatar: String = "")
 class ChatClient(private val auth: StudySyncAccount,private val api: StudyApi,
-    private val client: WebSocket.Factory = StudyNetwork.client,private val wsUrl: String = STUDY_WS,private val outbox: ChatOutbox = ChatOutbox()) {
+    private val client: WebSocket.Factory = StudyNetwork.client,private val wsUrl: String = STUDY_WS,private val outbox: ChatOutbox = ChatOutbox(),
+    private val filterLocation: (String) -> String = { it }) {
     private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(ChatState())
     val state = _state.asStateFlow()
@@ -42,7 +43,7 @@ class ChatClient(private val auth: StudySyncAccount,private val api: StudyApi,
     }
     fun discardDraft(id: String): Boolean = outbox.discard(auth.state.value.userId,id).also { publishOutbox() }
     private fun pump() {
-        outbox.pump(auth.state.value.userId,active && state.value.connected && state.value.authenticated && auth.token().isNotBlank(),reliable) {
+        outbox.pump(auth.state.value.userId,active && state.value.connected && state.value.authenticated && auth.token().isNotBlank(),reliable,filterLocation) {
             send(JSONObject().put("type","chat").put("content",it.content).put("location",it.location).put("clientId",it.clientId))
         }
         publishOutbox()

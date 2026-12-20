@@ -135,6 +135,17 @@ class CloudSync(private val store: StudySyncStore,private val timer: StudySyncTi
                 val revision = store.revision.value
                 val token = auth.token(); check(token.isNotBlank()) { "请重新登录" }
                 val saved = try { withContext(networkDispatcher) { api.push(token,snapshot,remoteBaseline) } }
+                catch (e: StudyStatsRejectedException) {
+                    ensureActive()
+                    if (!current(user) || store.studyOwner != user) return@launchTask
+                    // Keep rejected time and any edits made in flight local. Do not retry an
+                    // unchanged invalid snapshot every minute or record it as a successful upload.
+                    remoteBaseline = e.checkpoint
+                    store.rememberPartialCloud(e.checkpoint)
+                    store.rememberAppliedStudy(snapshot,pendingUpload = true)
+                    lastRevision = revision
+                    throw e
+                }
                 catch (e: StudyPartialUploadException) {
                     ensureActive()
                     if (current(user) && store.studyOwner == user) acceptUpload(snapshot,e.saved,revision,partial = true)

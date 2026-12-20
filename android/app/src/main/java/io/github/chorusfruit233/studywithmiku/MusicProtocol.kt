@@ -46,12 +46,12 @@ object MusicProtocol {
             if (uri.scheme in listOf("https","http") && !uri.host.isNullOrBlank() && uri.userInfo == null) uri.toASCIIString() else ""
         }.getOrDefault("")
     }
-    fun songs(json: String, config: MusicConfig, names: Map<String,String> = emptyMap()): List<Song> {
+    fun songs(json: String, config: MusicConfig, names: Map<String,String> = emptyMap(),responseBase: String = config.api): List<Song> {
         val array = JSONArray(json)
         return (0 until array.length()).mapNotNull { i ->
             val o = array.optJSONObject(i) ?: return@mapNotNull null
             val title = o.optString("title").ifBlank { o.optString("name") }.trim()
-            val url = httpUrl(o.optString("url"),config.api)
+            val url = httpUrl(o.optString("url"),responseBase)
             if (title.isBlank() || url.isBlank()) return@mapNotNull null
             val artist = o.optString("author").ifBlank { o.optString("artist") }
             val remoteId = o.optString("id").ifBlank {
@@ -61,8 +61,8 @@ object MusicProtocol {
             val clean = title.replace(Regex("\\s*-\\s*STUDY WITH MIKU ver\\.\\s*-\\s*$"),"")
             val display = if (config.id == DEFAULT_MUSIC_PLAYLIST) names[clean] ?: title else title
             Song("online_${config.platform}_$key",display,artist,url,
-                httpUrl(o.optString("pic").ifBlank { o.optString("cover") },config.api),
-                platform = config.platform,lyrics = o.optString("lrc").let { if (it.startsWith("[")) it else httpUrl(it,config.api) },
+                httpUrl(o.optString("pic").ifBlank { o.optString("cover") },responseBase),
+                platform = config.platform,lyrics = o.optString("lrc").let { if (it.startsWith("[")) it else httpUrl(it,responseBase) },
                 playlistId = config.id,playlistIndex = i,playlistName = config.name,
                 audioCacheKey = audioKey("online_${config.platform}_$key",config))
         }.distinctBy { it.id }

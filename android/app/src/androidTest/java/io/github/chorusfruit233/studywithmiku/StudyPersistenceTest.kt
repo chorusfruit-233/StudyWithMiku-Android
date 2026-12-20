@@ -191,4 +191,40 @@ class StudyPersistenceTest {
         }
     }
 
+
+    @Test fun partialUploadTracksRemoteTimeSeparatelyFromLocalHistoryAcrossProfiles() = isolated { context ->
+        val store = MikuStore(context)
+        store.switchStudyOwner("fixture-account")
+        val local = remote()
+        local.calendar.put("extra","preserved")
+        store.applyStudy(local)
+        val accepted = remote()
+        accepted.data.getJSONObject("stats").put("totalStudyTime",900)
+        store.rememberPartialCloud(accepted)
+        store.rememberAppliedStudy(store.studySnapshot(),pendingUpload = true)
+        val reopened = MikuStore(context)
+        reopened.switchStudyOwner("other")
+        assertNull(reopened.lastCloudStudy())
+        reopened.switchStudyOwner("fixture-account")
+        assertTrue(reopened.pendingStudyUpload)
+        assertEquals(900,reopened.lastCloudStudy()!!.data.getJSONObject("stats").getInt("totalStudyTime"))
+        assertEquals(2_400_500L,reopened.studyTotals().millis)
+        assertEquals("preserved",reopened.studySnapshot().calendar.getString("extra"))
+        reopened.rememberCloud(local)
+        assertEquals(2400.5,MikuStore(context).lastCloudStudy()!!.data.getJSONObject("stats").getDouble("totalStudyTime"),0.0)
+    }
+
+    @Test fun locationPreferenceClearsCacheAndFiltersOutboxWithoutGps() = isolated { context ->
+        val disk = context.getSharedPreferences("online_extras",Context.MODE_PRIVATE)
+        disk.edit().putString("location","广东").putLong("location_time",System.currentTimeMillis()).apply()
+        val extras = OnlineExtras(context)
+        assertEquals("广东",extras.messageLocation())
+        assertEquals("",extras.filterLocation("表外地名"))
+        extras.shareLocation = false
+        assertFalse(disk.contains("location"))
+        assertEquals("",extras.filterLocation("广东"))
+        val reopened = OnlineExtras(context)
+        assertEquals("",reopened.messageLocation())
+        assertFalse(reopened.shareLocation)
+    }
 }

@@ -87,4 +87,18 @@ class ChatDeliveryTest {
             assertTrue(chat.sendChat("Waiting fixture")); assertEquals(1,chat.state.value.pending.size)
         } finally { chat.close() }
     }
+
+    @Test fun disablingLocationBeforeReconnectOmitsQueuedRegion() {
+        val factory = Factory()
+        var enabled = true
+        val chat = ChatClient(Account(),StudyApi(),factory,filterLocation = { if (enabled) it else "" })
+        try {
+            assertTrue(chat.sendChat("Offline fixture","广东"))
+            enabled = false
+            chat.start()
+            factory.open()
+            val sent = factory.socket.frames.map { JSONObject(it) }.single { it.optString("type") == "chat" }
+            assertEquals("",sent.getString("location"))
+        } finally { chat.close() }
+    }
 }

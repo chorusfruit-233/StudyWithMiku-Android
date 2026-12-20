@@ -298,7 +298,11 @@ class MikuStore(private val context: Context) : StudySyncStore {
         val saved = obj(key)
         return CloudStudy(saved.optJSONObject("data") ?: JSONObject(),saved.optJSONObject("calendar") ?: JSONObject())
     }
-    override fun lastCloudStudy() = savedStudy("study_shadow")
+    // A rejected stats document must not replace the local calendar and its extra fields.
+    override fun lastCloudStudy() = savedStudy("study_partial_cloud") ?: savedStudy("study_shadow")
+    override fun rememberPartialCloud(study: CloudStudy) {
+        disk.edit().putString("study_partial_cloud",JSONObject().put("data",study.data).put("calendar",study.calendar).toString()).apply()
+    }
     override fun lastAppliedStudy() = savedStudy("study_applied")
     override val pendingStudyUpload get() = disk.getString("study_pending_upload","false") == "true"
     override fun rememberAppliedStudy(study: CloudStudy,pendingUpload: Boolean) {
@@ -306,7 +310,7 @@ class MikuStore(private val context: Context) : StudySyncStore {
             .putString("study_pending_upload",pendingUpload.toString()).apply()
     }
     override fun rememberCloud(study: CloudStudy) {
-        disk.edit().putString("study_shadow",JSONObject().put("data",study.data).put("calendar",study.calendar).toString()).apply()
+        disk.edit().remove("study_partial_cloud").putString("study_shadow",JSONObject().put("data",study.data).put("calendar",study.calendar).toString()).apply()
     }
     @Synchronized override fun applyUploadedStudy(study: CloudStudy) {
         val clock = disk.getString("clock",null)
@@ -359,7 +363,7 @@ class MikuStore(private val context: Context) : StudySyncStore {
     }
     @Synchronized override fun switchStudyOwner(id: String) {
         if (id == studyOwner) return
-        val keys = listOf("preferences","todos","logs","clock","countdowns","study_baseline","study_shadow","study_applied","study_pending_upload")
+        val keys = listOf("preferences","todos","logs","clock","countdowns","study_baseline","study_shadow","study_partial_cloud","study_applied","study_pending_upload")
         val backup = JSONObject()
         keys.forEach { key -> disk.getString(key,null)?.let { backup.put(key,it) } }
         disk.edit().putString("study_profile_${studyOwner.ifBlank { "guest" }}",backup.toString()).commit()

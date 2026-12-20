@@ -16,6 +16,7 @@ interface StudySyncStore {
     fun applyStudy(study: CloudStudy)
     fun applyUploadedStudy(study: CloudStudy) = applyStudy(study)
     fun rememberCloud(study: CloudStudy)
+    fun rememberPartialCloud(study: CloudStudy) = rememberCloud(study)
 }
 interface StudySyncTimer {
     val state: StateFlow<FocusClock>

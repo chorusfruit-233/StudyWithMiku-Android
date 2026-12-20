@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 class StudyApiException(val status: Int,val operation: String = "请求",val payload: JSONObject? = null): IOException(
     if (status == 401) "登录已过期，请重新登录" else "${operation}失败：账号服务返回 HTTP $status，请稍后重试")
 class StudyPartialUploadException(val saved: CloudStudy,cause: Exception): IOException(cause.message,cause)
+class StudyStatsRejectedException(val checkpoint: CloudStudy,cause: Exception):
+    IOException("云端学习时长校验未通过，待办和设置已保存。学习记录和日历仍保留在本机。",cause)
 object StudyNetwork {
     val client = OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
         .writeTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS).build()
@@ -57,7 +59,7 @@ class StudyApi(private val baseUrl: String = ACCOUNT_API_SITE,client: OkHttpClie
         fun dataAt(path: String): JSONObject {
             val response = request(path,token)
             if (!response.has("data")) throw IOException("账号服务返回了不完整的资料")
-            if (response.isNull("data")) return if (path == "/api/study/data") JSONObject().put("revision",0) else JSONObject()
+            if (response.isNull("data")) return JSONObject()
             return response.optJSONObject("data") ?: throw IOException("账号服务返回了无效的资料")
         }
         val data = dataAt("/api/study/data")
@@ -97,8 +99,26 @@ class StudyApi(private val baseUrl: String = ACCOUNT_API_SITE,client: OkHttpClie
         var saved = retained(study.data,data)
         var expected = revision(baseline?.data)
         if (expected == null) {
-            execute("/api/study/data",token,dataBody)
+            val response = try {
+                execute("/api/study/data",token,dataBody)
+            } catch (e: StudyApiException) {
+                // Only the unversioned protocol allows a partial PUT. Never downgrade a revisioned write.
+                if (e.status != 400 || study.data.optJSONObject("stats") == null) throw e
+                val fields = JSONObject()
+                for (key in listOf("todos","settings")) {
+                    if (study.data.has(key)) fields.put(key,data.get(key))
+                }
+                if (fields.length() == 0) throw e
+                val retry = execute("/api/study/data",token,encodeDocument(fields))
+                val checkpoint = retained(baseline?.data ?: JSONObject(),fields)
+                val result = retry.optJSONObject("data")
+                val accepted = if (result != null) retained(checkpoint,result) else checkpoint
+                throw StudyStatsRejectedException(CloudStudy(accepted,baseline?.calendar ?: JSONObject()),e)
+            }
             saved.remove("revision") // Capability comes from the server, never a stale local snapshot.
+            response.optJSONObject("data")?.let { result ->
+                if (revision(result) != null) saved = retained(saved,result)
+            }
         } else {
             var base = baseline?.data
             var pending = data

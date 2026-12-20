@@ -1,6 +1,6 @@
 # Study With Miku · Android 工程说明
 
-非官方 Android 移植，功能与资料对齐上游 `1451033394e028cbc5e6da016cab757fc53386c0`，包含 49 条内置一言、21 个表情资源及 35 条更新日志。使用 Kotlin、Compose、Media3 和 Material 3 Expressive，支持 Android 8.0（API 26）以上，target API 37。参见 [原作仓库](https://github.com/shshouse/StudyWithMiku) 和 [上游适配记录](UPSTREAM.md)。
+非官方 Android 移植，功能与资料对齐上游 `5e14821f94c90195990117a3ac45833c90cc4fca`，包含 49 条内置一言、21 个表情资源及 35 条更新日志。使用 Kotlin、Compose、Media3 和 Material 3 Expressive，支持 Android 8.0（API 26）以上，target API 37。参见 [原作仓库](https://github.com/shshouse/StudyWithMiku) 和 [上游适配记录](UPSTREAM.md)。
 
 仓库和已发布版本公开；安装请使用 [最新正式 Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/latest)。用户说明见 [根目录 README](../README.md)，更新记录见 [CHANGELOG.md](../CHANGELOG.md)。本页说明功能映射、接口与原生适配。
 
@@ -12,7 +12,7 @@
 
 | 原作功能 | Android 实现 |
 | --- | --- |
-| 网络播放器 | 网易云／QQ、默认及全部 10 个推荐歌单、歌单 ID／链接、Meting 源、音质、封面、歌词、音量、队列、循环与随机 |
+| 网络播放器 | 网易云／QQ、默认及全部 10 个推荐歌单、歌单 ID／链接、原站双 Meting 接口和自定义源、音质、封面、歌词、音量、队列、循环与随机 |
 | 我的网络歌单 | 自定义歌单成功获取后保存平台、ID 与名称；重复获取去重并保留名称，重启后可切换，删除先确认 |
 | 彩蛋音乐 | 11 首内置；追加到站长歌单时保持网页顺序与共享索引 |
 | 播放衔接 | 提前 20 秒缓冲、末尾 6 秒交叉淡出淡入；缓冲未就绪时正常切歌 |
@@ -23,7 +23,7 @@
 | 表情包 | 原作所有现行表情与 GIF，第 5 号仅兼容历史消息 |
 | 分享 | 歌曲卡片可加载原歌单定位歌曲；发送和接收倒数日卡片 |
 | 一言 | 原作本地语录与 Hitokoto 在线语录、五分钟更新、点击换句 |
-| IP 地区 | IPIP 粗略地区、30 分钟缓存，可关闭发言地区；不申请定位权限 |
+| IP 地区 | IPIP 与 ipwho.is 粗略地区查询，30 分钟缓存，关闭分享后停止查询，无需定位权限 |
 | 计时 | 番茄／倒计时／正计时、小数分钟、1–20 轮长休息间隔、自动阶段切换、完成语音与音量、休息音乐淡出暂停和恢复 |
 | 计划与记录 | 全局待办与置顶、日期计划、文字／颜色编辑、倒数日、每日统计、月度热力日历和年度回顾 PNG |
 | 场景与外观 | 三段内置视频、静态模式、沉浸全屏、遮罩与空闲隐藏控制、深浅主题、壁纸取色、保持屏幕常亮 |

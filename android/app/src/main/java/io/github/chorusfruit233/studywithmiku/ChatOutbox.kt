@@ -54,7 +54,7 @@ class ChatOutbox(private val read: () -> String = { "[]" },private val write: (S
         } else fail(draft,if (code == "unauthorized") "登录已失效，请重新登录后恢复草稿" else "发送失败，请恢复草稿后重试")
         return true
     }
-    fun pump(user: String,ready: Boolean,reliable: Boolean,send: (ChatDraft) -> Boolean) {
+    fun pump(user: String,ready: Boolean,reliable: Boolean,filterLocation: (String) -> String = { it },send: (ChatDraft) -> Boolean) {
         val time = now()
         pending(user).filter { time-it.createdAt > 24*60*60_000L }.forEach { fail(it,"消息已超过 24 小时，请恢复草稿后重试") }
         if (inFlight != null) {
@@ -69,7 +69,7 @@ class ChatOutbox(private val read: () -> String = { "[]" },private val write: (S
             fail(draft,"无法确认是否送达，请核对聊天记录后恢复草稿")
             return
         }
-        val attempted = draft.copy(attempts = draft.attempts+1)
+        val attempted = draft.copy(attempts = draft.attempts+1,location = filterLocation(draft.location))
         if (!save(entries.map { if (it.clientId == draft.clientId) attempted else it })) return
         nextSend = time+1600
         // A false socket result means no frame was accepted; it is safe to keep waiting for a connection.

@@ -1,6 +1,17 @@
 # 上游适配记录
 
-本次基线为 2026-12-05 核对的上游 main [1451033394e028cbc5e6da016cab757fc53386c0](https://github.com/shshouse/StudyWithMiku/commit/1451033394e028cbc5e6da016cab757fc53386c0)。
+本次基线为 2026-12-20 核对的上游 main [5e14821f94c90195990117a3ac45833c90cc4fca](https://github.com/shshouse/StudyWithMiku/commit/5e14821f94c90195990117a3ac45833c90cc4fca)。
+
+## 1.2.21 · 同步、聊天地区和歌单接口
+
+相对 [`1451033`](https://github.com/shshouse/StudyWithMiku/compare/1451033...5e14821) 新增 12 个提交，涉及 13 个文件。原作 Node 测试 64 项通过。
+
+| 上游变化 | Android 对应实现 |
+| --- | --- |
+| 学习资料首次保存与时长校验 | 云端返回空资料时省略 `expectedRevision`，服务端明确给出版本 0 时仍校验。无版本号的完整上传遇到 HTTP 400 时，只补传待办和设置一次。补传成功后使用云端统计作为同步基线，保留本地时长和日历待上传，避免覆盖用户记录。补传失败会显示错误。 |
+| 地区解析和 Worker 校验 | 从 `src/data/locations.js` 导出 249 个国家和地区代码、34 个省级名称和对应代码。IPIP 与 ipwho.is 依次查询，每次最多 4 秒，并发刷新共用请求。发言、歌曲和倒数日分享遵循同一隐私开关，重发时再次核对。 |
+| Meting 故障切换 | 对照原站公开配置使用 `api.qijieya.cn/meting/` 和 `api.injahow.cn/meting/`。单次请求限时 6 秒，优先使用上次成功的接口。按实际来源解析相对链接和分享封面，保持默认歌单缓存标识稳定。自定义源独立。 |
+| 网页工具链与图片 | Vite、Terser 和 cross-spawn 只用于网页构建。上游新增的 `public/update/miku18.jpg` 尚无日志引用，原生端继续按日志从原站加载配图。 |
 
 ## 1.2.20 · 年度回顾与歌单更新
 

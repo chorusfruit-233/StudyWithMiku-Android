@@ -108,7 +108,7 @@ fun MikuApplication.openLogin() = startActivity(Intent(this,LoginActivity::class
                             if (!account.loggedIn) app.openLogin()
                             else { replyingToId = m.id; stickers = false; focusRequester.requestFocus(); keyboard?.show() }
                         },
-                        api = onlineMusic.config.api,musicEnabled = prefs.musicEnabled,onSong = { share ->
+                        api = onlineMusic.activeApi,musicEnabled = prefs.musicEnabled,onSong = { share ->
                             app.onlineMusic.load(app.onlineMusic.state.value.config.copy(platform = share.platform,id = share.playlistId,name = share.playlistName.ifBlank { "分享的歌单" })) { songs ->
                                 val selected = songs.getOrNull(share.index)?.takeIf { share.name.isBlank() || it.title == share.name || it.webTitle == share.name }
                                     ?: songs.find { it.title == share.name || it.webTitle == share.name } ?: songs.getOrNull(share.index) ?: songs.firstOrNull()
@@ -117,7 +117,7 @@ fun MikuApplication.openLogin() = startActivity(Intent(this,LoginActivity::class
                         })
                 }
                 items(chat.pending,key = { "pending:${it.clientId}" }) { draft ->
-                    ChatBubble(draft.message(),profiles[draft.userId],true,false,onlineMusic.config.api,
+                    ChatBubble(draft.message(),profiles[draft.userId],true,false,onlineMusic.activeApi,
                         pendingStatus = if (chat.authenticated) "发送中…" else "等待连接后发送…",
                         musicEnabled = prefs.musicEnabled,onSong = {})
                 }

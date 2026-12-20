@@ -324,4 +324,33 @@ class CloudSyncTest {
         assertNull(restarted.state.value.conflict); assertTrue(restarted.state.value.ready)
     }
 
+
+    @Test fun rejectedStatsKeepLocalTimeAndNewEditsWithoutRepeatedConflict() = scenario {
+        val store = Store(study(180,"local"))
+        val api = Api(study(60,"web"))
+        val sync = coordinator(store,api)
+        runCurrent()
+        api.onUpload = { _,_ ->
+            api.remote = study(60,"local")
+            store.local = study(190,"edited during upload")
+            store.revision.value++
+            throw StudyStatsRejectedException(api.remote,StudyApiException(400))
+        }
+        sync.resolve(2)
+        runCurrent()
+        assertTrue(sync.state.value.error!!.contains("时长"))
+        assertTrue(store.pendingStudyUpload)
+        assertTrue(StudyProtocol.sameStudy(study(190,"edited during upload"),store.local))
+        assertTrue(StudyProtocol.sameStudy(api.remote,store.cloud!!))
+        sync.close()
+        val resumed = coordinator(store,api)
+        runCurrent()
+        assertNull(resumed.state.value.conflict)
+        assertTrue(store.pendingStudyUpload)
+        api.onUpload = null
+        resumed.syncNow()
+        runCurrent()
+        assertFalse(store.pendingStudyUpload)
+        assertTrue(StudyProtocol.sameStudy(study(190,"edited during upload"),api.remote))
+    }
 }

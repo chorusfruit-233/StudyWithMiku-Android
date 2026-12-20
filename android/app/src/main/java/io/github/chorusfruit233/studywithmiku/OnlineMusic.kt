@@ -26,8 +26,9 @@ object MusicHttp {
     private val client by lazy { OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
         .readTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS).build() }
     /** Cancelling a music screen/request closes its socket as well as suppressing its result. */
-    suspend fun cancellableText(url: String): String = suspendCancellableCoroutine { continuation ->
+    suspend fun cancellableText(url: String,timeoutSeconds: Long = 30,maxBytes: Long = 8 * 1024 * 1024L): String = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(Request.Builder().url(url).header("User-Agent","StudyWithMiku-Android/${BuildConfig.VERSION_NAME}").build())
+        call.timeout().timeout(timeoutSeconds,TimeUnit.SECONDS)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call,e: IOException) { continuation.resumeWithException(e) }
@@ -35,8 +36,8 @@ object MusicHttp {
                 val result = runCatching { response.use {
                     if (!it.isSuccessful) throw IOException("音乐服务返回 HTTP ${it.code}")
                     val source = it.body?.source() ?: throw IOException("音乐服务响应为空")
-                    source.request(8 * 1024 * 1024L + 1)
-                    if (source.buffer.size > 8 * 1024 * 1024L) throw IOException("音乐服务响应过大")
+                    source.request(maxBytes + 1)
+                    if (source.buffer.size > maxBytes) throw IOException("音乐服务响应过大")
                     source.readUtf8()
                 } }
                 result.fold({ continuation.resume(it) },{ continuation.resumeWithException(it) })
@@ -67,7 +68,8 @@ object MusicHttp {
     fun text(url: String) = bytes(url).toString(Charsets.UTF_8)
 }
 data class OnlineMusicState(val config: MusicConfig = MusicConfig(), val ids: List<String> = emptyList(),
-    val loading: Boolean = false, val loadingName: String = "", val error: String? = null, val cached: Boolean = false)
+    val loading: Boolean = false, val loadingName: String = "", val error: String? = null, val cached: Boolean = false,
+    val activeApi: String = config.api)
 
 class OnlineMusic(context: Context, private val store: MikuStore,private val playlistNames: PlaylistNameService = PlaylistNameService()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -80,6 +82,7 @@ class OnlineMusic(context: Context, private val store: MikuStore,private val pla
     private val _state = MutableStateFlow(OnlineMusicState(store.readMusicConfig(),store.readOnlineIds(),cached = store.readOnlineIds().isNotEmpty()))
     val state = _state.asStateFlow()
     val savedPlaylists = store.networkPlaylists
+    private val meting = MetingClient()
     private var job: Job? = null
     private var attempted = _state.value.config
     private var attemptedSaveCustom = false
@@ -105,7 +108,7 @@ class OnlineMusic(context: Context, private val store: MikuStore,private val pla
         job?.cancel()
         val songs = if (readyOnly) cache.readySongs(playlist) else playlist.songs
         store.cacheOnline(playlist.config,playlist.songs)
-        _state.value = OnlineMusicState(playlist.config,songs.map { it.id },cached = true)
+        _state.value = OnlineMusicState(playlist.config,songs.map { it.id },cached = true,activeApi = meting.preferred(playlist.config))
         initialized = true
     }
     fun deleteSavedPlaylist(item: SavedNetworkPlaylist) = store.deleteNetworkPlaylist(item.platform,item.id)
@@ -124,10 +127,9 @@ class OnlineMusic(context: Context, private val store: MikuStore,private val pla
         _state.value = _state.value.copy(loading = true,loadingName = config.name,error = null)
         job = scope.launch {
             try {
-                val (loadedConfig,songs) = withContext(Dispatchers.IO) {
-                    val fetched = MusicProtocol.songs(MusicHttp.cancellableText(MusicProtocol.playlistUrl(config)),config,names)
+                val (loadedConfig,songs,api) = withContext(Dispatchers.IO) {
+                    val (api,fetched) = meting.fetch(config,names)
                     ensureActive()
-                    check(fetched.isNotEmpty()) { "歌单为空或暂不可用，请检查歌单 ID、平台或稍后重试" }
                     val title = if (saveCustom) store.networkPlaylists.value.find { it.platform == config.platform && it.id == config.id }?.name
                         ?: playlistNames.fetch(config.platform,config.id).ifBlank { "ID:${config.id}" } else config.name
                     val namedConfig = config.copy(name = title)
@@ -137,14 +139,14 @@ class OnlineMusic(context: Context, private val store: MikuStore,private val pla
                             playlistId = config.id,playlistIndex = fetched.size+i,playlistName = title) }
                     }
                     else namedSongs
-                    namedConfig to list
+                    Triple(namedConfig,list,api)
                 }
                 ensureActive()
                 if (serial != generation || !store.prefs.value.musicEnabled) return@launch
                 // Commit on the owning dispatcher so a superseded load cannot write after a newer selection.
                 store.cacheOnline(loadedConfig,songs)
                 if (saveCustom) store.saveNetworkPlaylist(loadedConfig.platform,loadedConfig.id,loadedConfig.name)
-                _state.value = OnlineMusicState(loadedConfig,songs.map { it.id })
+                _state.value = OnlineMusicState(loadedConfig,songs.map { it.id },activeApi = api)
                 onLoaded(songs)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {

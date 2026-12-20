@@ -2,6 +2,13 @@
 
 当前公开正式版为 v1.2.20。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.20) · [验证记录](android/VALIDATION.md)
 
+## 1.2.21
+
+- 跟进上游 main 的 [12 个提交](https://github.com/shshouse/StudyWithMiku/compare/1451033...5e14821)。
+- 新账号首次上传按原站协议处理。无版本号的学习资料因时长校验返回 HTTP 400 时，应用会单独补传待办和设置，并提示哪些记录仍在本机。
+- 默认网络歌单遇到超时、空歌单或无效响应时，自动尝试原站备用接口。聊天歌曲封面跟随可用接口，已有缓存仍可使用。自定义接口独立使用。
+- 聊天地区支持两路 IP 查询和原站最新地名表。关闭“聊天时显示地区”后停止查询，重连时待发消息也会隐藏地区。
+
 ## 1.2.20
 
 - 跟进上游 main `1451033` 的 8 个提交。

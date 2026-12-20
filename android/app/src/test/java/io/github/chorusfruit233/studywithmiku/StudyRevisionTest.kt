@@ -62,14 +62,14 @@ class StudyRevisionTest {
         api.push("token",base,base)
         assertFalse(JSONObject(server.takeRequest().body.readUtf8()).has("expectedRevision"))
     }
-    @Test fun newAccountUsesRevisionZeroAndCalendarFailureExposesSavedCheckpoint() = mock { server,api ->
+    @Test fun newAccountOmitsRevisionAndCalendarFailureExposesServerAssignedVersion() = mock { server,api ->
         server.enqueue(MockResponse().setBody("{\"data\":null}")); server.enqueue(MockResponse().setBody("{\"data\":null}"))
         val baseline = api.fetch("token")
         server.enqueue(response(data(1,60))); server.enqueue(MockResponse().setResponseCode(500))
         val error = assertThrows(StudyPartialUploadException::class.java) { api.push("token",CloudStudy(data(0,60)),baseline) }
         assertEquals(1,error.saved.data.getInt("revision")); assertEquals(500,(error.cause as StudyApiException).status)
         repeat(2) { server.takeRequest() }
-        assertEquals(0,JSONObject(server.takeRequest().body.readUtf8()).getInt("expectedRevision"))
+        assertFalse(JSONObject(server.takeRequest().body.readUtf8()).has("expectedRevision"))
     }
     @Test fun logoutPostsBearerWithoutCookiesAndTreatsExpiredTokenAsAlreadyLoggedOut() = mock { server,api ->
         server.enqueue(MockResponse().setResponseCode(204)); server.enqueue(MockResponse().setResponseCode(401))
@@ -99,4 +99,42 @@ class StudyRevisionTest {
         }
     }
 
+
+    @Test fun legacyTimeRejectionRetriesOnlyTodosAndSettingsAndKeepsServerCounters() = mock { server,api ->
+        val base = CloudStudy(data(1,60).apply { remove("revision") },JSONObject("""{"plans":{"old":[]}}"""))
+        val local = CloudStudy(data(1,180,"new").put("extra",true))
+        server.enqueue(MockResponse().setResponseCode(400))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val result = assertThrows(StudyStatsRejectedException::class.java) { api.push("token",local,base) }
+        assertEquals(2,server.requestCount)
+        assertTrue(JSONObject(server.takeRequest().body.readUtf8()).has("stats"))
+        val request = server.takeRequest()
+        assertEquals("PUT",request.method)
+        assertEquals("/api/study/data",request.path)
+        assertEquals("Bearer token",request.getHeader("Authorization"))
+        val fields = JSONObject(request.body.readUtf8())
+        assertEquals(setOf("todos","settings"),fields.keys().asSequence().toSet())
+        assertEquals("new",fields.getJSONArray("todos").getJSONObject(0).getString("text"))
+        assertEquals(60,result.checkpoint.data.getJSONObject("stats").getInt("totalStudyTime"))
+        assertEquals("new",result.checkpoint.data.getJSONArray("todos").getJSONObject(0).getString("text"))
+        assertTrue(StudyProtocol.sameJson(base.calendar,result.checkpoint.calendar))
+        assertEquals(180,local.data.getJSONObject("stats").getInt("totalStudyTime"))
+    }
+
+    @Test fun partialRetryDoesNotInventSettingsOrMaskExpiredSession() = mock { server,api ->
+        server.enqueue(MockResponse().setResponseCode(400))
+        server.enqueue(MockResponse().setResponseCode(401))
+        val local = CloudStudy(data(1,180).apply { remove("settings") })
+        assertEquals(401,assertThrows(StudyApiException::class.java) { api.push("token",local) }.status)
+        server.takeRequest()
+        assertEquals(setOf("todos"),JSONObject(server.takeRequest().body.readUtf8()).keys().asSequence().toSet())
+    }
+
+    @Test fun explicitRevisionZeroStillRequiresOptimisticConcurrencyEvenOn400() = mock { server,api ->
+        server.enqueue(MockResponse().setResponseCode(400))
+        val base = CloudStudy(data(0,0))
+        assertEquals(400,assertThrows(StudyApiException::class.java) { api.push("token",base,base) }.status)
+        assertEquals(1,server.requestCount)
+        assertEquals(0,JSONObject(server.takeRequest().body.readUtf8()).getInt("expectedRevision"))
+    }
 }
