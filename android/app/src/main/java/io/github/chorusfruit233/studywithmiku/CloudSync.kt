@@ -68,7 +68,7 @@ class CloudSync(private val store: StudySyncStore,private val timer: StudySyncTi
                 val previousRemote = if (!switching) store.lastCloudStudy() else null
                 val previousLocal = if (!switching) store.lastAppliedStudy() else null
                 when {
-                    !switching && previousRemote != null && StudyComparison.same(remote,previousRemote) -> {
+                    !switching && previousRemote != null && StudyComparison.matchesCheckpoint(remote,previousRemote) -> {
                         // Includes existing 1.2.1 profiles: accepting cloud data must not prompt again.
                         val unchanged = !store.pendingStudyUpload && previousLocal != null && StudyProtocol.sameLocalStudy(local,previousLocal)
                         if (unchanged) lastRevision = store.revision.value

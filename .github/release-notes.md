@@ -7,6 +7,8 @@ Study With Miku 非官方原生 Android 移植，支持 Android 8.0 及以上。
 
 在「音乐 → 添加网络歌单」粘贴公开链接。Spotify 最多读取前 100 首，B 站最多读取前 300 项。播放来源为网易云，匹配结果可能缺曲或版本不同。
 
+**服务状态**　发布前 Spotify 公开歌单读取和匹配成功。原站 B 站收藏夹接口返回 `HTTP 502 / bili_http_412`，目前可能无法导入。已有歌单和离线缓存可继续使用。
+
 `StudyWithMiku-Android-1.2.23-release.apk` 沿用原包名与固定证书，可覆盖升级已有正式版。附带 APK 校验值、公开证书和检查报告。
 
 [更新记录](https://github.com/chorusfruit-233/StudyWithMiku-Android/blob/main/CHANGELOG.md) · [验证记录](https://github.com/chorusfruit-233/StudyWithMiku-Android/blob/main/android/VALIDATION.md)

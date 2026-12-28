@@ -8,6 +8,22 @@ import kotlin.math.roundToLong
 internal object StudyComparison {
     fun same(a: CloudStudy,b: CloudStudy) = StudyProtocol.sameStudy(normalized(a),normalized(b))
 
+    /** A calendar PUT transmits only counters and plans. A following GET need not echo
+     * local day annotations. Still detect new/changed remote fields and actual deletions. */
+    fun matchesCheckpoint(remote: CloudStudy,checkpoint: CloudStudy): Boolean {
+        val stored = StudyProtocol.deepCopy(checkpoint.calendar)
+        val log = stored.optJSONObject("dailyLog")
+        val incoming = remote.calendar.optJSONObject("dailyLog")
+        log?.keys()?.forEach { date ->
+            val day = log.optJSONObject(date) ?: return@forEach
+            val received = incoming?.optJSONObject(date) ?: return@forEach
+            for (key in day.keys().asSequence().toList()) {
+                if (key != "studyTime" && key != "pomodoros" && !received.has(key)) day.remove(key)
+            }
+        }
+        return same(remote,checkpoint.copy(calendar = stored))
+    }
+
     private fun normalized(study: CloudStudy): CloudStudy {
         // The service can refresh these fields even if the writable documents did not change.
         val data = StudyProtocol.deepCopy(study.data).apply { remove("revision"); remove("updated_at") }

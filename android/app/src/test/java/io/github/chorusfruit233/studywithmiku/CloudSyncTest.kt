@@ -354,6 +354,41 @@ class CloudSyncTest {
         assertTrue(StudyProtocol.sameStudy(study(190,"edited during upload"),api.remote))
     }
 
+    @Test fun calendarDeltaReadbackWithoutLocalFieldsPreservesSubsecondCredit() = scenario {
+        val api = Api(study(100))
+        val store = Store(api.remote)
+        val sync = coordinator(store,api)
+        runCurrent()
+        val day = "2026-10-07"
+        store.local.data.getJSONObject("stats").put("totalStudyTime",300.125)
+        store.local.calendar.getJSONObject("dailyLog").getJSONObject(day).put("studyTime",300.125).put("localField","keep")
+        store.revision.value++
+        api.onUpload = { snapshot,_ ->
+            api.remote = study(300)
+            StudyUploadTime.project(snapshot)
+        }
+        sync.syncNow()
+        runCurrent()
+        sync.pull()
+        runCurrent()
+        assertNull(sync.state.value.error)
+        assertNull(sync.state.value.conflict)
+        assertFalse(store.pendingStudyUpload)
+        assertEquals(300.125,store.local.data.getJSONObject("stats").getDouble("totalStudyTime"),0.0)
+        val kept = store.local.calendar.getJSONObject("dailyLog").getJSONObject(day)
+        assertEquals("keep",kept.getString("localField"))
+        val checkpoint = store.cloud!!
+        val remoteDay = api.remote.calendar.getJSONObject("dailyLog").getJSONObject(day)
+        remoteDay.put("localField","edited")
+        assertFalse(StudyComparison.matchesCheckpoint(api.remote,checkpoint))
+        remoteDay.remove("localField")
+        remoteDay.put("studyTime",301)
+        assertFalse(StudyComparison.matchesCheckpoint(api.remote,checkpoint))
+        api.remote.calendar.getJSONObject("dailyLog").remove(day)
+        assertFalse(StudyComparison.matchesCheckpoint(api.remote,checkpoint))
+        assertTrue(checkpoint.calendar.getJSONObject("dailyLog").getJSONObject(day).has("localField"))
+    }
+
     @Test fun confirmedWholeSecondsKeepLocalRemainderWithoutAutoUploadLoop() = scenario {
         val api = Api(study(100))
         val store = Store(api.remote)
