@@ -2,6 +2,14 @@
 
 当前公开正式版为 v1.2.22。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.22) · [验证记录](android/VALIDATION.md)
 
+## 1.2.23
+
+- 跟进上游 main 的 [22 个提交](https://github.com/shshouse/StudyWithMiku/compare/5e14821...482e84b)。
+- 支持导入 Spotify 公开歌单和 B 站公开收藏夹，自动匹配网易云曲目。可同步曲目、重新匹配或取消导入。
+- 日历按日期增量同步，合并跨设备学习进度和倒数日，保护首次合并时的云端设置。完成提示音量仅在本机保存。
+- 聊天室记住已读位置，重新进入时补查未读消息。失败草稿可直接重试，沿用原消息 ID。
+- 更新地区名称、一言和原站更新记录。连续播放失败时自动暂停。
+
 ## 1.2.22
 
 - 修复聊天室反复重连，切换到原站正在使用的服务地址。年度回顾聊天统计和自定义歌单名称也使用新地址。

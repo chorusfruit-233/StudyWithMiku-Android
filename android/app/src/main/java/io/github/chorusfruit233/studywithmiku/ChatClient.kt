@@ -41,6 +41,10 @@ class ChatClient(private val auth: StudySyncAccount,private val api: StudyApi,
         val user = auth.state.value.userId
         _state.value = _state.value.copy(pending = outbox.pending(user),drafts = outbox.failed(user),error = outbox.error ?: _state.value.error)
     }
+    fun retryDraft(id: String) {
+        if (outbox.retry(auth.state.value.userId,id)) _state.value = _state.value.copy(error = null)
+        pump()
+    }
     fun discardDraft(id: String): Boolean = outbox.discard(auth.state.value.userId,id).also { publishOutbox() }
     private fun pump() {
         outbox.pump(auth.state.value.userId,active && state.value.connected && state.value.authenticated && auth.token().isNotBlank(),reliable,filterLocation) {
@@ -113,14 +117,18 @@ class ChatClient(private val auth: StudySyncAccount,private val api: StudyApi,
         pump()
         return queued
     }
-    fun history() {
+    fun history(limit: Int = 50) {
         val s = _state.value
         val cursor = s.messages.firstOrNull()?.timestamp ?: return
-        if (!s.connected || !s.hasMore || s.loadingHistory || cursor <= 0) return
-        if (send(JSONObject().put("type","load_history").put("before",cursor).put("limit",50))) {
+        if (!s.connected || !s.hasMore || s.loadingHistory || cursor <= 0 || s.messages.size >= CHAT_LIMIT) return
+        if (send(JSONObject().put("type","load_history").put("before",cursor).put("limit",limit.coerceIn(1,minOf(100,CHAT_LIMIT - s.messages.size))))) {
             _state.value = s.copy(loadingHistory = true,error = null)
             historyTimeout?.cancel(); historyTimeout = scope.launch { delay(15_000); _state.value = _state.value.copy(loadingHistory = false,error = "历史消息加载超时，请重试") }
         }
+    }
+    private fun ChatState.append(message: ChatMessage): ChatState {
+        val merged = StudyProtocol.mergeMessages(messages,listOf(message))
+        return copy(messages = merged,hasMore = hasMore && merged.size < CHAT_LIMIT)
     }
     private fun receive(o: JSONObject) {
         val s = _state.value
@@ -139,7 +147,7 @@ class ChatClient(private val auth: StudySyncAccount,private val api: StudyApi,
             "chat_ack" -> {
                 val id = o.optString("id")
                 if (id.isNotBlank()) outbox.confirm(auth.state.value.userId,o.optString("clientId"))?.let { draft ->
-                    if (s.messages.none { it.id == id }) _state.value = s.copy(messages = StudyProtocol.mergeMessages(s.messages,listOf(draft.message(id))))
+                    if (s.messages.none { it.id == id }) _state.value = s.append(draft.message(id))
                 }
                 publishOutbox()
             }
@@ -147,13 +155,16 @@ class ChatClient(private val auth: StudySyncAccount,private val api: StudyApi,
                 val incoming = o.optJSONArray("messages")?.objects()?.mapNotNull(StudyProtocol::chat) ?: emptyList()
                 val messages = StudyProtocol.mergeMessages(incoming,s.messages)
                 historyTimeout?.cancel()
-                _state.value = s.copy(messages = messages,hasMore = o.optBoolean("hasMore"),loadingHistory = false)
+                val advanced = o.optString("type") == "history" || s.messages.isEmpty() ||
+                    (messages.firstOrNull()?.timestamp ?: Long.MAX_VALUE) < s.messages.first().timestamp
+                _state.value = s.copy(messages = messages,hasMore = advanced && o.optBoolean("hasMore") &&
+                    messages.isNotEmpty() && messages.size < CHAT_LIMIT,loadingHistory = false)
                 incoming.filter { it.userId == auth.state.value.userId && it.clientId.isNotBlank() }.forEach { outbox.confirm(it.userId,it.clientId) }
                 publishOutbox()
                 ensureProfiles(messages.map { it.userId })
             }
             "chat" -> o.optJSONObject("message")?.let(StudyProtocol::chat)?.let { message ->
-                _state.value = s.copy(messages = StudyProtocol.mergeMessages(s.messages,listOf(message)))
+                _state.value = s.append(message)
                 if (message.userId == auth.state.value.userId && message.clientId.isNotBlank()) outbox.confirm(message.userId,message.clientId)
                 publishOutbox()
                 ensureProfiles(listOf(message.userId))

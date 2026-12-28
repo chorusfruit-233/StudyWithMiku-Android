@@ -34,6 +34,11 @@ class ChatOutbox(private val read: () -> String = { "[]" },private val write: (S
         if (entries.count { it.userId == user } >= 100) { error = "待发送消息过多，请先处理草稿"; return false }
         return save(entries+ChatDraft(UUID.randomUUID().toString(),user,name,content,location,now()))
     }
+    fun retry(user: String,id: String): Boolean {
+        val failed = failed(user).find { it.clientId == id } ?: return false
+        val next = failed.copy(failure = "",createdAt = now(),attempts = 0)
+        return save(entries.map { if (it == failed) next else it })
+    }
     fun disconnect() { inFlight = null; deadline = 0 }
     fun discard(user: String,id: String) = save(entries.filterNot { it.userId == user && it.clientId == id })
     fun confirm(user: String,id: String): ChatDraft? {

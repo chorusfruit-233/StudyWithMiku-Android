@@ -66,7 +66,7 @@ object StudyProtocol {
             o.optString("createdAt"),o.optString("location"),o.optString("roomId","global"),o.optString("clientId"))
     }
     fun mergeMessages(vararg lists: List<ChatMessage>) = lists.flatMap { it }.associateBy { it.id }.values
-        .sortedWith(compareBy<ChatMessage> { it.timestamp }.thenBy { it.id })
+        .sortedWith(compareBy<ChatMessage> { it.timestamp }.thenBy { it.id }).takeLast(CHAT_LIMIT)
     /** Original text protocol: the worker stores the reply prefix as ordinary message content. */
     fun reply(content: String): ChatReply? {
         val match = Regex("^\\[reply:([^\\]]+)]").find(content) ?: return null
@@ -200,10 +200,8 @@ object StudyProtocol {
             return JSONArray().apply { byId.values.forEach { put(it) } }
         }
         data.put("todos",combined(local.data.optJSONArray("todos"),remote.data.optJSONArray("todos")))
-        val settings = deepCopy(remote.data.optJSONObject("settings") ?: JSONObject())
-        local.data.optJSONObject("settings")?.let { s -> s.keys().forEach { key -> if (key != "countdowns") settings.put(key,s.get(key)) } }
-        settings.put("countdowns",combined(local.data.optJSONObject("settings")?.optJSONArray("countdowns"),settings.optJSONArray("countdowns")))
-        data.put("settings",settings)
+        data.put("settings",StudyDataMerge.settings(null,local.data.optJSONObject("settings") ?: JSONObject(),
+            remote.data.optJSONObject("settings") ?: JSONObject()))
         val log = JSONObject()
         val plans = JSONObject()
         val dates = linkedSetOf<String>()

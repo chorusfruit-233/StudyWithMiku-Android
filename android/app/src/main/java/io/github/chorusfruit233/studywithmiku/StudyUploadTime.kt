@@ -17,6 +17,7 @@ internal object StudyUploadTime {
     }
 
     fun data(source: JSONObject): JSONObject = StudyProtocol.deepCopy(source).apply {
+        optJSONObject("settings")?.remove("notificationVolume")
         optJSONObject("stats")?.let { wholeSeconds(it,"totalStudyTime","todayStudyTime") }
     }
 

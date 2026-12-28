@@ -35,6 +35,27 @@ class StudyPersistenceTest {
             "plans":{"$today":[{"id":456,"text":"Cloud plan","done":true,"color":"#39c5bb"}]}
         }"""))
     }
+    @Test fun deviceVolumeStaysLocalAndOnlyValidCountdownsAreImported() = isolated { context ->
+        val store = MikuStore(context)
+        val revision = store.revision.value
+        store.updatePreferences(store.prefs.value.copy(notificationVolume = .25f))
+        assertEquals(revision,store.revision.value)
+        store.switchStudyOwner("other")
+        val data = remote()
+        val settings = data.data.getJSONObject("settings")
+        settings.put("notificationVolume",.9)
+        settings.getJSONArray("countdowns").put(JSONObject("""{"title":"bad","date":"2027-01-01"}"""))
+            .put(JSONObject("""{"id":"broken","title":"  ","date":"2027-01-02"}"""))
+        store.applyStudy(data)
+        val reopened = MikuStore(context)
+        assertEquals(.25f,reopened.prefs.value.notificationVolume,0f)
+        assertEquals("Exam",reopened.countdowns.value.single().title)
+        assertFalse(reopened.studySnapshot().data.getJSONObject("settings").has("notificationVolume"))
+        assertTrue(reopened.addCountdown("First","2027-02-01"))
+        assertTrue(reopened.addCountdown("Second","2027-02-01"))
+        assertEquals(3,reopened.countdowns.value.map { it.id }.distinct().size)
+    }
+
     @Test fun cloudStatsTasksCalendarAndSettingsSurviveStoreRecreation() = isolated { context ->
         val remote = remote()
         val store = MikuStore(context)

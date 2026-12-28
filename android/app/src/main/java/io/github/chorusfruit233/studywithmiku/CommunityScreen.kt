@@ -63,23 +63,48 @@ fun MikuApplication.openLogin() = startActivity(Intent(this,LoginActivity::class
     val messageById = remember(chat.messages) { chat.messages.associateBy { it.id } }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    var unread by remember { mutableIntStateOf(0) }
-    var previousLast by remember { mutableStateOf<String?>(null) }
+    val readingDisk = remember { app.getSharedPreferences("chat_reading",android.content.Context.MODE_PRIVATE) }
+    val reader = account.userId
+    var seen by remember(reader) { mutableStateOf(ChatReading(readingDisk.getLong("time:$reader",0),
+        readingDisk.getString("id:$reader","").orEmpty())) }
+    var restored by remember(reader) { mutableStateOf(false) }
+    val unread = remember(seen,chat.messages) { chat.messages.lastIndex - seen.indexIn(chat.messages) }
+    var previousLast by remember(reader) { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val atBottom by remember { derivedStateOf { !list.canScrollForward } }
     val lastItem = chat.messages.size+chat.pending.size+chat.drafts.size
-    fun latest() { unread = 0; scope.launch { if (lastItem > 0) list.animateScrollToItem(lastItem) } }
+    fun latest() { scope.launch { if (lastItem > 0) list.animateScrollToItem(lastItem) } }
     LaunchedEffect(chat.pending.lastOrNull()?.clientId) { if (chat.pending.isNotEmpty()) list.scrollToItem(lastItem) }
-    LaunchedEffect(chat.messages.lastOrNull()?.id) {
-        val last = chat.messages.lastOrNull()
-        if (last != null && last.id != previousLast) {
-            if (previousLast == null || atBottom || last.userId == account.userId) { list.scrollToItem(lastItem); unread = 0 }
-            else unread++
-            previousLast = last.id
+    LaunchedEffect(reader,chat.messages,chat.loadingHistory,chat.connected,chat.error,chat.hasMore) {
+        val last = chat.messages.lastOrNull() ?: return@LaunchedEffect
+        if (!restored) {
+            val index = seen.indexIn(chat.messages)
+            if (seen.timestamp > 0 && index < 0 && chat.hasMore && chat.connected && chat.error == null) {
+                if (!chat.loadingHistory) app.chat.history(100)
+                return@LaunchedEffect
+            }
+            if (seen.timestamp > 0 && index < chat.messages.lastIndex) list.scrollToItem(index + 2)
+            else list.scrollToItem(lastItem)
+            restored = true
+        } else if (last.id != previousLast && reader.isNotBlank() && last.userId == reader) list.scrollToItem(lastItem)
+        previousLast = last.id
+    }
+    LaunchedEffect(reader,restored,chat.messages) {
+        if (!restored) return@LaunchedEffect
+        snapshotFlow {
+            val layout = list.layoutInfo
+            layout.visibleItemsInfo.lastOrNull { it.key.toString() in messageById &&
+                it.offset + minOf(it.size,24) <= layout.viewportEndOffset }?.key as? String
+        }.collect { key ->
+            val message = messageById[key] ?: return@collect
+            val next = seen.advance(message)
+            if (next != seen && reader == app.auth.state.value.userId) {
+                seen = next
+                readingDisk.edit().putLong("time:$reader",seen.timestamp).putString("id:$reader",seen.id).apply()
+            }
         }
     }
-    LaunchedEffect(atBottom) { if (atBottom) unread = 0 }
     fun sendContent(content: String): Boolean {
         val target = replyingToId
         val payload = if (target == null) content else StudyProtocol.replyMessage(target,content) ?: return false
@@ -94,7 +119,7 @@ fun MikuApplication.openLogin() = startActivity(Intent(this,LoginActivity::class
                 item(key = "history") {
                     Box(Modifier.fillMaxWidth(),contentAlignment = Alignment.Center) {
                         if (chat.hasMore) TextButton(onClick = { app.chat.history() },enabled = !chat.loadingHistory) { Text(if (chat.loadingHistory) "正在加载历史消息…" else "加载更早的消息") }
-                        else if (chat.messages.isNotEmpty()) Text("已经到顶啦",style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else if (chat.messages.isNotEmpty()) Text(if (chat.messages.size >= CHAT_LIMIT) "已显示最近 500 条消息" else "已经到顶啦",style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                         else Text(if (chat.connected) "暂无消息，和大家打个招呼吧" else "正在连接聊天室…",style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -128,11 +153,11 @@ fun MikuApplication.openLogin() = startActivity(Intent(this,LoginActivity::class
                             input = reply?.text ?: draft.content; replyingToId = reply?.replyToId
                             focusRequester.requestFocus()
                         }
-                    },onDiscard = { app.chat.discardDraft(draft.clientId) })
+                    },onDiscard = { app.chat.discardDraft(draft.clientId) },onRetry = { app.chat.retryDraft(draft.clientId) })
                 }
             }
             if (!atBottom && lastItem > 0) FilledTonalButton(onClick = { latest() },modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
-                Icon(Icons.Rounded.KeyboardArrowDown,null); Text(if (unread > 0) "$unread 条新消息" else "最新消息")
+                Icon(Icons.Rounded.KeyboardArrowDown,null); Text(when { unread > 99 -> "99+ 条新消息"; unread > 0 -> "$unread 条新消息"; else -> "最新消息" })
             }
         }
         chat.error?.let { error ->
@@ -245,13 +270,17 @@ internal fun chatDisplayName(message: ChatMessage,profile: UserProfile?) = profi
         }
     }
 }
-@Composable internal fun ChatFailedDraft(draft: ChatDraft,canRestore: Boolean,onRestore: () -> Unit,onDiscard: () -> Unit) {
+@Composable internal fun ChatFailedDraft(draft: ChatDraft,canRestore: Boolean,onRestore: () -> Unit,onDiscard: () -> Unit,onRetry: (() -> Unit)? = null) {
     Surface(shape = RoundedCornerShape(18.dp),color = MaterialTheme.colorScheme.errorContainer) {
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(draft.failure,style = MaterialTheme.typography.labelLarge)
             Text(StudyProtocol.replySummary(draft.content),maxLines = 2,overflow = TextOverflow.Ellipsis)
             if (!canRestore) Text("发送或清空输入框后可恢复草稿",style = MaterialTheme.typography.bodySmall)
-            Row { TextButton(onClick = onRestore,enabled = canRestore) { Text("恢复草稿") }; TextButton(onClick = onDiscard) { Text("丢弃") } }
+            FlowRow {
+                if (onRetry != null) TextButton(onClick = onRetry) { Text("重试") }
+                TextButton(onClick = onRestore,enabled = canRestore) { Text("恢复草稿") }
+                TextButton(onClick = onDiscard) { Text("丢弃") }
+            }
         }
     }
 }

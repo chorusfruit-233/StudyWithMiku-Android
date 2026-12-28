@@ -45,6 +45,7 @@ class SyncWireContractTest {
         val local = CloudStudy(JSONObject().put("stats",stats),JSONObject().put("dailyLog",daily))
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                if (request.method == "GET") return MockResponse().setBody("""{"data":{}}""")
                 val doc = JSONObject(request.body.clone().readUtf8())
                 val values = if (request.path == "/api/study/data") {
                     val counters = doc.getJSONObject("stats")
@@ -54,7 +55,7 @@ class SyncWireContractTest {
             }
         }
         val saved = api.push("fixture-token",local,CloudStudy())
-        assertEquals(2,server.requestCount)
+        assertEquals(3,server.requestCount)
         assertEquals(83,saved.data.getJSONObject("stats").getInt("totalStudyTime"))
         assertEquals(0,saved.data.getJSONObject("stats").getInt("todayStudyTime"))
         val day = saved.calendar.getJSONObject("dailyLog").getJSONObject("2026-12-20")

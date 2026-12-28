@@ -84,10 +84,10 @@ class StudyComparisonTest {
         assertTrue(StudyComparison.same(CloudStudy(JSONObject("""{"stats":{"totalStudyTime":1.001}}""")),
             CloudStudy(JSONObject("""{"stats":{"totalStudyTime":1.0009999999999999}}"""))))
     }
-    @Test fun todoOrderAndRealVolumeChangesRemainSignificant() {
+    @Test fun todoOrderRemainsSignificantWhileVolumeIsDeviceLocal() {
         val first = fixture(); val second = copy(first)
         second.data.getJSONObject("settings").put("notificationVolume",0.65)
-        assertFalse(StudyComparison.same(first,second))
+        assertTrue(StudyComparison.same(first,second))
         second.data.getJSONObject("settings").put("notificationVolume",0.6)
         val todo = first.data.getJSONArray("todos").getJSONObject(0)
         val another = JSONObject("""{"id":789,"text":"second task"}""")

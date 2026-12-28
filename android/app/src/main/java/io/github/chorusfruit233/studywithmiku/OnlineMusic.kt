@@ -25,9 +25,16 @@ import kotlin.coroutines.resumeWithException
 object MusicHttp {
     private val client by lazy { OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
         .readTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS).build() }
+    private val workerClient by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+    internal fun metadataRequest(url: String): Request {
+        val request = Request.Builder().url(url).header("User-Agent","StudyWithMiku-Android/${BuildConfig.VERSION_NAME}")
+        if (url.startsWith("$STUDY_WORKER/")) request.header("Origin",STUDY_SITE).header("Referer","$STUDY_SITE/")
+        return request.build()
+    }
     /** Cancelling a music screen/request closes its socket as well as suppressing its result. */
     suspend fun cancellableText(url: String,timeoutSeconds: Long = 30,maxBytes: Long = 8 * 1024 * 1024L): String = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(Request.Builder().url(url).header("User-Agent","StudyWithMiku-Android/${BuildConfig.VERSION_NAME}").build())
+        val request = metadataRequest(url)
+        val call = (if (request.header("Origin") == null) client else workerClient).newCall(request)
         call.timeout().timeout(timeoutSeconds,TimeUnit.SECONDS)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -69,7 +76,7 @@ object MusicHttp {
 }
 data class OnlineMusicState(val config: MusicConfig = MusicConfig(), val ids: List<String> = emptyList(),
     val loading: Boolean = false, val loadingName: String = "", val error: String? = null, val cached: Boolean = false,
-    val activeApi: String = config.api)
+    val activeApi: String = config.api, val importSummary: String = "")
 
 class OnlineMusic(context: Context, private val store: MikuStore,private val playlistNames: PlaylistNameService = PlaylistNameService()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -83,9 +90,23 @@ class OnlineMusic(context: Context, private val store: MikuStore,private val pla
     val state = _state.asStateFlow()
     val savedPlaylists = store.networkPlaylists
     private val meting = MetingClient()
+    private val importer = PlaylistImport(meting)
+    private val imports = context.getSharedPreferences("playlist_imports", Context.MODE_PRIVATE)
+    private fun MusicConfig.importKey() = "$platform:$id"
+    private fun cacheImport(result: ImportedPlaylist) {
+        val key = result.config.importKey()
+        val previous = imports.all.keys.filter { it != key && (it.startsWith("bilibili:") || it.startsWith("spotify:")) }
+        imports.edit().apply {
+            if (previous.size >= 15) previous.sortedBy { importTime(it) }.take(previous.size - 14).forEach { remove(it) }
+            putString(key,result.matches.toString())
+        }.apply()
+    }
+    private fun importTime(key: String) =
+        runCatching { JSONObject(imports.getString(key,"{}")!!).optLong("time") }.getOrDefault(0L)
     private var job: Job? = null
     private var attempted = _state.value.config
     private var attemptedSaveCustom = false
+    private var attemptedRematch = false
     private var initialized = false
     private var generation = 0L
     private val specialOrder = JSONArray(context.assets.open("special-song-order.json").bufferedReader().use { it.readText() }).strings()
@@ -98,7 +119,12 @@ class OnlineMusic(context: Context, private val store: MikuStore,private val pla
         } }
     }
     fun ensureLoaded() { if (store.prefs.value.musicEnabled && !initialized) { initialized = true; load(_state.value.config) } }
-    fun retry() = load(attempted,saveCustom = attemptedSaveCustom,forceRefresh = true)
+    fun retry() = load(attempted,saveCustom = attemptedSaveCustom,forceRefresh = true,rematch = attemptedRematch)
+    fun cancelLoad() {
+        generation++
+        job?.cancel()
+        _state.value = _state.value.copy(loading = false,loadingName = "")
+    }
     internal fun close() { scope.cancel() }
     fun currentPlaylist(): OfflinePlaylist = store.readNetworkSnapshot(_state.value.config)
         ?: OfflinePlaylist(_state.value.config,_state.value.ids.mapNotNull { id -> store.library.value.songs.find { it.id == id } })
@@ -111,22 +137,52 @@ class OnlineMusic(context: Context, private val store: MikuStore,private val pla
         _state.value = OnlineMusicState(playlist.config,songs.map { it.id },cached = true,activeApi = meting.preferred(playlist.config))
         initialized = true
     }
-    fun deleteSavedPlaylist(item: SavedNetworkPlaylist) = store.deleteNetworkPlaylist(item.platform,item.id)
-    fun load(config: MusicConfig = _state.value.config,saveCustom: Boolean = false,forceRefresh: Boolean = false, onLoaded: (List<Song>) -> Unit = {}) {
+    fun deleteSavedPlaylist(item: SavedNetworkPlaylist) {
+        imports.edit().remove("${item.platform}:${item.id}").apply()
+        store.deleteNetworkPlaylist(item.platform,item.id)
+    }
+    fun load(config: MusicConfig = _state.value.config,saveCustom: Boolean = false,forceRefresh: Boolean = false,rematch: Boolean = false, onLoaded: (List<Song>) -> Unit = {}) {
         if (!store.prefs.value.musicEnabled) return
         val serial = ++generation
         job?.cancel()
-        if (!forceRefresh) store.readNetworkSnapshot(config)?.let { snapshot ->
+        val previous = if (config.imported) imports.getString(config.importKey(),null)?.let {
+            runCatching { JSONObject(it) }.getOrNull()
+        } else null
+        val snapshot = if (!forceRefresh && !rematch) store.readNetworkSnapshot(config) else null
+        if (snapshot != null && (!config.imported || (previous != null && PlaylistImport.isFresh(previous) &&
+                !previous.optBoolean("signed") && previous.optString("snapshot") == snapshot.key))) {
             openOffline(snapshot)
+            if (previous != null) _state.value = _state.value.copy(importSummary = ImportedPlaylist(snapshot.config,snapshot.songs,previous).summary)
             if (saveCustom) store.saveNetworkPlaylist(snapshot.config.platform,snapshot.config.id,snapshot.config.name)
             onLoaded(snapshot.songs)
             return
         }
+        attemptedRematch = rematch
         attempted = config
         attemptedSaveCustom = saveCustom
-        _state.value = _state.value.copy(loading = true,loadingName = config.name,error = null)
+        _state.value = _state.value.copy(loading = true,loadingName = "获取${config.name}",error = null)
         job = scope.launch {
             try {
+                if (config.imported) {
+                    val result = withContext(Dispatchers.IO) {
+                        importer.load(config,previous,forceRefresh,rematch) { label ->
+                            scope.launch {
+                                if (serial == generation && _state.value.loading) _state.value = _state.value.copy(loadingName = label)
+                            }
+                        }
+                    }
+                    ensureActive()
+                    if (serial != generation || !store.prefs.value.musicEnabled) return@launch
+                    result.matches.put("snapshot",OfflinePlaylist.key(result.config))
+                    cacheImport(result)
+                    store.cacheOnline(result.config,result.songs)
+                    if (saveCustom || store.networkPlaylists.value.any { it.id == config.id && it.platform == config.platform })
+                        store.saveNetworkPlaylist(config.platform,config.id,result.config.name)
+                    _state.value = OnlineMusicState(result.config,result.songs.map { it.id },
+                        activeApi = meting.preferred(config),importSummary = result.summary)
+                    onLoaded(result.songs)
+                    return@launch
+                }
                 val (loadedConfig,songs,api) = withContext(Dispatchers.IO) {
                     val (api,fetched) = meting.fetch(config,names)
                     ensureActive()

@@ -104,7 +104,14 @@ class CloudSync(private val store: StudySyncStore,private val timer: StudySyncTi
                 timer.flush()
                 val local = store.studySnapshot()
                 remoteBaseline = remote
-                val selected = when (choice) { 1 -> remote; 2 -> local; else -> StudyProtocol.merged(local,remote) }
+                val base = if (conflict.switching || store.lastAppliedStudy() == null) null else store.lastCloudStudy()
+                val selected = when {
+                    choice == 1 -> remote
+                    choice == 2 -> local
+                    base == null -> StudyProtocol.merged(local,remote)
+                    else -> CloudStudy(StudyDataMerge.merge(base.data,local.data,remote.data),
+                        StudyCalendar.merge(base.calendar,local.calendar,remote.calendar))
+                }
                 adopt(selected,needsUpload = choice != 1)
                 if (choice != 1) syncNow()
             } catch (e: CancellationException) { throw e }
@@ -169,15 +176,20 @@ class CloudSync(private val store: StudySyncStore,private val timer: StudySyncTi
         val sent = StudyUploadTime.data(snapshot.data)
         val merged = StudyDataMerge.merge(sent,current.data,saved.data)
         val old = StudyDataMerge.merge(null,current.data,current.data)
-        if (!StudyProtocol.sameJson(old,merged)) store.applyUploadedStudy(CloudStudy(merged,current.calendar))
+        val sentCalendar = StudyUploadTime.calendar(snapshot.calendar)
+        val updated = if (partial || StudyCalendar.diff(sentCalendar,saved.calendar).length() == 0) current.calendar
+            else StudyCalendar.merge(sentCalendar,current.calendar,saved.calendar)
+        if (!StudyProtocol.sameJson(old,merged) || updated !== current.calendar)
+            store.applyUploadedStudy(CloudStudy(merged,updated))
         remoteBaseline = saved
         // A failed calendar write must retain its local shadow, including unknown fields on pending dates.
         store.rememberCloud(if (partial) CloudStudy(saved.data,current.calendar) else saved)
+        if (partial) store.rememberPartialCloud(saved)
         val projected = store.studySnapshot()
         // Importing merged today counters may also update the native daily log; upload that calendar change next.
         val upload = StudyUploadTime.project(projected)
         val pending = partial || changedWhileUploading || !StudyComparison.same(upload,saved) ||
-            !StudyProtocol.sameJson(upload.calendar,saved.calendar)
+            StudyCalendar.diff(upload.calendar,saved.calendar).length() > 0
         store.rememberAppliedStudy(projected,pendingUpload = pending)
         lastRevision = if (pending) -1L else store.revision.value
     }

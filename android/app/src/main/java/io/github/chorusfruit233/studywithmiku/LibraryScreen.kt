@@ -298,7 +298,7 @@ import kotlinx.coroutines.withContext
                     Slider(state.volume,{ music.volume(it) },modifier = Modifier.weight(1f),enabled = state.connected)
                     Icon(Icons.Rounded.VolumeUp,null)
                 }
-                if (song != null && song.playlistId.isNotBlank()) FilledTonalButton(onClick = { onShare(song) }) { Icon(Icons.Rounded.Share,null); Spacer(Modifier.width(8.dp)); Text("分享到聊天室") }
+                if (song != null && song.playlistId.isNotBlank() && song.platform !in setOf("spotify","bilibili")) FilledTonalButton(onClick = { onShare(song) }) { Icon(Icons.Rounded.Share,null); Spacer(Modifier.width(8.dp)); Text("分享到聊天室") }
                 TextButton(onClick = { queue = !queue },enabled = state.queueIds.isNotEmpty()) { Text("${if (queue) "收起" else "查看"}播放队列 · ${state.queueIds.size} 首") }
                 if (queue) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
                     items(state.queueIds,key = { it }) { id ->

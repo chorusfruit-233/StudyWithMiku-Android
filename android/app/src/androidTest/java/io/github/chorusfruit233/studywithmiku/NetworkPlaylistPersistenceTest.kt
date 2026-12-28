@@ -15,6 +15,25 @@ import org.junit.Test
 import java.util.UUID
 
 class NetworkPlaylistPersistenceTest {
+    @Test fun importedPlaylistKeepsItsSourceWhenOpenedOffline() = isolated { context,store ->
+        val config = MusicConfig(platform = "bilibili",id = "303")
+        val importer = PlaylistImport(MetingClient {
+            """[{"name":"Fixture","url":"https://fixture.test/?type=url&id=12"}]"""
+        }) { url ->
+            if ("/import/" in url) """{"name":"Public fixture","tracks":[{"title":"Fixture"}]}"""
+            else """{"match":{"id":12,"name":"Fixture"}}"""
+        }
+        val imported = runBlocking { importer.load(config,null,false,false) }
+        store.saveNetworkPlaylist(config.platform,config.id,imported.config.name)
+        store.saveOfflinePlaylist(OfflinePlaylist(imported.config,imported.songs))
+        val reopened = MikuStore(context)
+        val playlist = reopened.readOfflinePlaylists().single()
+        assertEquals("Public fixture",reopened.networkPlaylists.value.single().name)
+        assertEquals("bilibili",playlist.songs.single().platform)
+        assertEquals(imported.songs.single().cacheKey,playlist.songs.single().cacheKey)
+        assertNull(StudyProtocol.songShare(playlist.songs.single()))
+    }
+
     @Test fun switchingCachedPlaylistsOfflinePreservesSharedMembershipAndAudioQuality() = isolated { context,store ->
         val first = MusicConfig(id = "42",name = "First playlist")
         val second = first.copy(id = "99",name = "Second playlist",bitrate = "320")

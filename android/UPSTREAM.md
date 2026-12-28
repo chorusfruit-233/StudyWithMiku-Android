@@ -1,6 +1,16 @@
 # 上游适配记录
 
-本次基线为 2026-12-20 核对的上游 main [5e14821f94c90195990117a3ac45833c90cc4fca](https://github.com/shshouse/StudyWithMiku/commit/5e14821f94c90195990117a3ac45833c90cc4fca)。
+本次基线为 2026-12-29 核对的上游 main [482e84bdef9dd90134ecee3831b7b23cf4950069](https://github.com/shshouse/StudyWithMiku/commit/482e84bdef9dd90134ecee3831b7b23cf4950069)。
+
+## 1.2.23 · 公开歌单匹配、日历与聊天
+
+[上游新增 22 个提交](https://github.com/shshouse/StudyWithMiku/compare/5e14821...482e84b)，原作 164 项 Node 测试全部通过。
+
+- 音乐页识别 Spotify 链接、URI 和 ID，识别 B 站 `fid`、`ml` 编号及收藏夹完整链接。使用原站 `/import/spotify`、`/import/bilibili` 和 `/match/netease` 读取与匹配公开元数据。匹配最多并发 4 个请求，缓存最多 15 张列表，完整结果保留 7 天，部分结果保留 5 分钟。可取消导入、同步曲目或全部重新匹配。
+- 匹配成功后通过原有 Meting 接口读取网易云单曲。带签名的链接逐首解析，歌单仍可加入离线缓存。原站聊天分享协议只接受网易云和 QQ 音乐，导入列表不显示分享按钮。连续播放错误达到队列长度或 5 首时暂停。
+- 日历独立读取、三方合并，按日提交差异。补齐跨日并发统计、按 ID 合并倒数日、保护首次合并时的云端设置。沿用 Android 的手动冲突选择、账号分档和整秒上传。提示音量留在设备上。
+- 聊天按账号记录已读位置，未读补查每次最多 100 条，最多保留 500 条。直接重试失败消息复用原 `clientId`。更新地区代码与国名映射。5 号表情仅用于历史消息。
+- 同步 52 条一言、36 条原站更新记录。网页专用的 APlayer、浏览器存储和 Vue 组件重构在 Android 上沿用 Media3、原生存储和 Compose。
 
 ## 1.2.22 · 原站部署与上传兼容
 

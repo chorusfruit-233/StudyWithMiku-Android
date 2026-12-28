@@ -52,14 +52,13 @@ internal object StudyComparison {
         val settings = data.objectAt("settings")
         // Defaults are the original web project's defaults, not arbitrary values from this device.
         settings.defaults("focusDuration" to 25,"breakDuration" to 5,"countdownDuration" to 10,
-            "timerMode" to "pomodoro","pomodoroCount" to 4,"notificationVolume" to 0.6,
+            "timerMode" to "pomodoro","pomodoroCount" to 4,
             "pauseMusicDuringBreak" to true,"showHitokoto" to true,"hidePomodoroOnIdle" to false)
         listOf("focusDuration","breakDuration","countdownDuration").forEach { key ->
             val minutes = settings.optDouble(key)
             if (minutes.isFinite()) settings.put(key,(minutes*60).roundToLong())
         }
-        val volume = settings.optDouble("notificationVolume")
-        if (volume.isFinite()) settings.put("notificationVolume",volume.toFloat())
+        settings.remove("notificationVolume")
         settings.put("countdowns",items(settings.optJSONArray("countdowns")))
         val plans = calendar.objectAt("plans")
         plans.keys().asSequence().toList().forEach { key ->

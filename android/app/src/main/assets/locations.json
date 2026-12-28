@@ -5,6 +5,7 @@
     "Hebei": "河北",
     "Shanxi": "山西",
     "Inner Mongolia": "内蒙古",
+    "Nei Mongol": "内蒙古",
     "Liaoning": "辽宁",
     "Jilin": "吉林",
     "Heilongjiang": "黑龙江",
@@ -20,6 +21,7 @@
     "Hunan": "湖南",
     "Guangdong": "广东",
     "Guangxi": "广西",
+    "Guangxi Zhuangzu": "广西",
     "Hainan": "海南",
     "Chongqing": "重庆",
     "Sichuan": "四川",
@@ -29,11 +31,15 @@
     "Gansu": "甘肃",
     "Qinghai": "青海",
     "Ningxia": "宁夏",
+    "Ningxia Huizu": "宁夏",
     "Xinjiang": "新疆",
+    "Xinjiang Uygur": "新疆",
     "Tibet": "西藏",
+    "Xizang": "西藏",
     "Taiwan": "中国台湾",
     "Hong Kong": "中国香港",
-    "Macau": "中国澳门"
+    "Macau": "中国澳门",
+    "Macao": "中国澳门"
   },
   "CN_REGION_CODES": {
     "BJ": "北京",
@@ -321,5 +327,18 @@
     "ZA": "南非",
     "ZM": "赞比亚",
     "ZW": "津巴布韦"
+  },
+  "COUNTRY_ALIASES": {
+    "印度尼西亚": "印尼",
+    "沙特阿拉伯": "沙特",
+    "孟加拉国": "孟加拉",
+    "阿拉伯联合酋长国": "阿联酋",
+    "波黑": "波斯尼亚和黑塞哥维那",
+    "多米尼加": "多米尼加共和国",
+    "中非": "中非共和国",
+    "巴勒斯坦": "巴勒斯坦领土",
+    "捷克共和国": "捷克",
+    "刚果民主共和国": "刚果（金）",
+    "刚果共和国": "刚果（布）"
   }
 }

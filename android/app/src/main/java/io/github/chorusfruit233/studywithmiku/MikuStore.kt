@@ -28,10 +28,14 @@ class MikuStore(private val context: Context) : StudySyncStore {
     val library = _library.asStateFlow()
     private val _networkPlaylists = MutableStateFlow(NetworkPlaylistCatalog.read(arr("custom_network_playlists")))
     val networkPlaylists = _networkPlaylists.asStateFlow()
-    private val _countdowns = MutableStateFlow(arr("countdowns").objects().mapNotNull {
-        val date = it.optString("date")
-        if (StudyProtocol.validDate(date)) CountdownDay(it.optString("id"),it.optString("title"),date) else null
-    })
+    private fun countdownsFrom(array: JSONArray?) = array?.objects().orEmpty().mapNotNull { item ->
+        val id = item.opt("id")
+        val title = item.opt("title") as? String
+        val date = item.optString("date")
+        if ((id is String || id is Number) && id.toString().isNotBlank() && !title.isNullOrBlank() &&
+            StudyProtocol.validDate(date)) CountdownDay(id.toString(),title,date) else null
+    }.distinctBy { it.id }.take(20)
+    private val _countdowns = MutableStateFlow(countdownsFrom(arr("countdowns")))
     val countdowns = _countdowns.asStateFlow()
     private val _revision = MutableStateFlow(0L)
     override val revision = _revision.asStateFlow()
@@ -50,7 +54,7 @@ class MikuStore(private val context: Context) : StudySyncStore {
             p.optInt("theme",0).coerceIn(0,2),p.optBoolean("dynamic",false),
             p.optBoolean("animate",true),p.optBoolean("screen",false),p.optBoolean("sound",true),
             showHitokoto = p.optBoolean("hitokoto",true),pauseMusicDuringBreak = p.optBoolean("pauseMusic",true),
-            pomodoroCount = p.optInt("cycles",4).coerceIn(1,20),notificationVolume = p.optDouble("notificationVolume",0.6).toFloat().coerceIn(0f,1f),
+            pomodoroCount = p.optInt("cycles",4).coerceIn(1,20),notificationVolume = disk.getFloat("device_notification_volume",p.finiteDouble("notificationVolume",0.6).toFloat()).coerceIn(0f,1f),
             autoAdvance = p.optBoolean("autoAdvance",true),hidePomodoroOnIdle = p.optBoolean("hideIdle",false),crossfade = p.optBoolean("crossfade",true),
             focusSeconds = p.optInt("focusSeconds",p.optInt("focus",25)*60).coerceIn(6,6000),
             breakSeconds = p.optInt("breakSeconds",p.optInt("break",5)*60).coerceIn(6,6000),
@@ -61,7 +65,7 @@ class MikuStore(private val context: Context) : StudySyncStore {
     }
     fun updatePreferences(p: Preferences) {
         // Device-wide module choice is outside account backups and the cloud study payload.
-        disk.edit().putBoolean("music_enabled",p.musicEnabled).putString("preferences",JSONObject().put("focus",p.focusMinutes).put("break",p.breakMinutes)
+        disk.edit().putFloat("device_notification_volume",p.notificationVolume).putBoolean("music_enabled",p.musicEnabled).putString("preferences",JSONObject().put("focus",p.focusMinutes).put("break",p.breakMinutes)
             .put("long",p.longBreakMinutes).put("countdown",p.countdownMinutes).put("goal",p.dailyGoalMinutes)
             .put("scene",p.scene).put("theme",p.theme).put("dynamic",p.dynamicColor)
             .put("animate",p.animateScene).put("screen",p.keepScreenOn).put("sound",p.completionSound)
@@ -69,8 +73,9 @@ class MikuStore(private val context: Context) : StudySyncStore {
             .put("notificationVolume",p.notificationVolume).put("autoAdvance",p.autoAdvance).put("hideIdle",p.hidePomodoroOnIdle)
             .put("crossfade",p.crossfade).put("focusSeconds",p.focusSeconds).put("breakSeconds",p.breakSeconds)
             .put("countdownSeconds",p.countdownSeconds).put("longSeconds",p.longBreakSeconds).put("timerMode",p.timerMode).put("overlay",p.overlayOpacity).toString()).apply()
+        val changed = _prefs.value.copy(notificationVolume = p.notificationVolume) != p
         _prefs.value = p
-        markLearningChanged()
+        if (changed) markLearningChanged()
     }
     private fun readTodos() = arr("todos").objects().map {
         Todo(it.getString("id"),it.getString("text"),it.optString("date"),it.optBoolean("done"),it.optBoolean("pinned"),it.optString("color","#39c5bb"))
@@ -247,7 +252,7 @@ class MikuStore(private val context: Context) : StudySyncStore {
     fun clearOfflinePlaylists() { disk.edit().remove("offline_playlists").apply() }
     fun addCountdown(title: String,date: String): Boolean {
         if (title.isBlank() || !StudyProtocol.validDate(date) || _countdowns.value.size >= 20) return false
-        saveCountdowns(_countdowns.value + CountdownDay(System.currentTimeMillis().toString(),title.trim().take(40),date))
+        saveCountdowns(_countdowns.value + CountdownDay(UUID.randomUUID().toString(),title.trim().take(40),date))
         return true
     }
     fun deleteCountdown(id: String) = saveCountdowns(_countdowns.value.filterNot { it.id == id })
@@ -282,7 +287,7 @@ class MikuStore(private val context: Context) : StudySyncStore {
         val p = _prefs.value
         data.put("settings",(data.optJSONObject("settings") ?: JSONObject()).put("focusDuration",p.focusSeconds / 60.0)
             .put("breakDuration",p.breakSeconds / 60.0).put("countdownDuration",p.countdownSeconds / 60.0).put("timerMode",p.timerMode)
-            .put("pomodoroCount",p.pomodoroCount).put("notificationVolume",p.notificationVolume)
+            .put("pomodoroCount",p.pomodoroCount).apply { remove("notificationVolume") }
             .put("pauseMusicDuringBreak",p.pauseMusicDuringBreak).put("showHitokoto",p.showHitokoto).put("hidePomodoroOnIdle",p.hidePomodoroOnIdle)
             .put("countdowns",JSONArray().apply { _countdowns.value.forEach { put(original(data.optJSONObject("settings")?.optJSONArray("countdowns"),it.id)
                 .put("id",StudyProtocol.wireId(it.id)).put("title",it.title).put("date",it.date)) } }))
@@ -350,11 +355,9 @@ class MikuStore(private val context: Context) : StudySyncStore {
                 updatePreferences(p.copy(focusMinutes = (focus+59)/60,breakMinutes = (rest+59)/60,countdownMinutes = (countdown+59)/60,
                     focusSeconds = focus,breakSeconds = rest,countdownSeconds = countdown,longBreakSeconds = rest*2,longBreakMinutes = (rest*2+59)/60,
                     timerMode = s.optString("timerMode",p.timerMode).takeIf { it in listOf("pomodoro","countdown","stopwatch") } ?: "pomodoro",
-                    pomodoroCount = s.optInt("pomodoroCount",4).coerceIn(1,20),notificationVolume = s.finiteDouble("notificationVolume",0.6).toFloat().coerceIn(0f,1f),
+                    pomodoroCount = s.optInt("pomodoroCount",4).coerceIn(1,20),
                     pauseMusicDuringBreak = s.optBoolean("pauseMusicDuringBreak",true),showHitokoto = s.optBoolean("showHitokoto",true),hidePomodoroOnIdle = s.optBoolean("hidePomodoroOnIdle",false)))
-                saveCountdowns(s.optJSONArray("countdowns")?.objects()?.mapNotNull { o ->
-                    val date = o.optString("date"); if (StudyProtocol.validDate(date)) CountdownDay(o.optString("id"),o.optString("title"),date) else null
-                } ?: emptyList())
+                saveCountdowns(countdownsFrom(s.optJSONArray("countdowns")))
             }
             rememberCloud(study)
             disk.edit().remove("clock").apply()
@@ -366,16 +369,17 @@ class MikuStore(private val context: Context) : StudySyncStore {
         val keys = listOf("preferences","todos","logs","clock","countdowns","study_baseline","study_shadow","study_partial_cloud","study_applied","study_pending_upload")
         val backup = JSONObject()
         keys.forEach { key -> disk.getString(key,null)?.let { backup.put(key,it) } }
-        disk.edit().putString("study_profile_${studyOwner.ifBlank { "guest" }}",backup.toString()).commit()
+        check(disk.edit().putString("study_profile_${studyOwner.ifBlank { "guest" }}",backup.toString())
+            .putFloat("device_notification_volume",_prefs.value.notificationVolume).commit()) {
+            "当前资料备份失败，请检查剩余空间后重试"
+        }
         val target = obj("study_profile_${id.ifBlank { "guest" }}")
         disk.edit().apply {
             keys.forEach { key -> if (target.has(key)) putString(key,target.getString(key)) else remove(key) }
             putString("study_owner",id)
         }.commit()
         _prefs.value = readPreferences(); _todos.value = readTodos(); _logs.value = readLogs()
-        _countdowns.value = arr("countdowns").objects().mapNotNull { o ->
-            val date = o.optString("date"); if (StudyProtocol.validDate(date)) CountdownDay(o.optString("id"),o.optString("title"),date) else null
-        }
+        _countdowns.value = countdownsFrom(arr("countdowns"))
         _revision.value++
     }
 }

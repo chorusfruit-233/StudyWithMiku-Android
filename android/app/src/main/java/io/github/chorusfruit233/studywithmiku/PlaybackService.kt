@@ -32,6 +32,8 @@ class PlaybackService : MediaSessionService() {
     private var breakJob: Job? = null
     private var duckJob: Job? = null
     private var releasing = false
+    private var consecutiveErrors = 0
+    private var errorSkip: Job? = null
     override fun onCreate() {
         super.onCreate()
         if (!store.prefs.value.musicEnabled) { stopSelf(); return }
@@ -97,7 +99,7 @@ class PlaybackService : MediaSessionService() {
                 }
             }
             override fun clearMediaItems() { crossfade.cancel(); super.clearMediaItems() }
-            override fun stop() { crossfade.cancel(); super.stop() }
+            override fun stop() { manualControl(); crossfade.cancel(); super.stop() }
             override fun removeMediaItem(index: Int) { crossfade.cancel(); super.removeMediaItem(index) }
             override fun removeMediaItems(fromIndex: Int,toIndex: Int) { crossfade.cancel(); super.removeMediaItems(fromIndex,toIndex) }
             override fun replaceMediaItem(index: Int,mediaItem: MediaItem) { crossfade.cancel(); super.replaceMediaItem(index,mediaItem) }
@@ -114,6 +116,29 @@ class PlaybackService : MediaSessionService() {
             player.shuffleModeEnabled = saved.optBoolean("shuffle")
         }
         player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) consecutiveErrors = 0
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                if (!player.playWhenReady || releasing || player.mediaItemCount == 0) return
+                errorSkip?.cancel()
+                crossfade.cancel()
+                val failedId = player.currentMediaItem?.mediaId
+                val next = player.nextMediaItemIndex
+                if (++consecutiveErrors >= minOf(5,player.mediaItemCount) ||
+                    next == C.INDEX_UNSET || next == player.currentMediaItemIndex) {
+                    player.pause()
+                    consecutiveErrors = 0
+                    return
+                }
+                errorSkip = scope.launch {
+                    delay(1200)
+                    if (releasing || !player.playWhenReady || player.playerError == null ||
+                        player.currentMediaItem?.mediaId != failedId || next != player.nextMediaItemIndex) return@launch
+                    player.seekToDefaultPosition(next)
+                    player.prepare()
+                }
+            }
             override fun onEvents(player: Player, events: Player.Events) {
                 if (events.size() == 1 && events.contains(Player.EVENT_VOLUME_CHANGED)) return
                 if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED) || events.contains(Player.EVENT_REPEAT_MODE_CHANGED)) crossfade.cancel(finishManual = true)
@@ -156,7 +181,15 @@ class PlaybackService : MediaSessionService() {
             }
         } }
     }
-    private fun manualControl() { cancelDuck(); breakResume = false; breakJob?.cancel(); breakGain = 1f; gains() }
+    private fun manualControl() {
+        errorSkip?.cancel()
+        consecutiveErrors = 0
+        cancelDuck()
+        breakResume = false
+        breakJob?.cancel()
+        breakGain = 1f
+        gains()
+    }
     private fun cancelDuck() { duckJob?.cancel(); duckGain = 1f; gains() }
     private suspend fun fadeDuck(target: Float) {
         val start = duckGain; val begun = SystemClock.elapsedRealtime()

@@ -26,7 +26,6 @@ class StudyWriteRecoveryTest {
             val remote = study(90.0,rev?.plus(1))
             server.enqueue(MockResponse().setResponseCode(500))
             server.enqueue(response(remote))
-            server.enqueue(MockResponse().setResponseCode(204))
             val saved = api.push("fixture",original,study(60.0,rev))
             assertTrue(StudyProtocol.sameJson(saved.data,remote.data))
             val upload = server.takeRequest()
@@ -39,19 +38,17 @@ class StudyWriteRecoveryTest {
             assertEquals("/api/study/data",check.path)
             assertEquals("no-store",check.getHeader("Cache-Control"))
             assertEquals("Bearer fixture",check.getHeader("Authorization"))
-            assertEquals("/api/study/calendar",server.takeRequest().path)
         }
-        assertEquals(6,server.requestCount)
+        assertEquals(4,server.requestCount)
     }
 
     @Test fun conflictThenAmbiguousSaveConfirmsRebasedCountersAndRevision() = mock { server,api ->
         server.enqueue(response(study(120.0,5),409))
         server.enqueue(MockResponse().setResponseCode(500))
         server.enqueue(response(study(150.0,6)))
-        server.enqueue(MockResponse().setResponseCode(204))
         val saved = api.push("fixture",study(90.875,4),study(60.0,4))
         assertEquals(6,saved.data.getInt("revision"))
-        assertEquals(4,server.requestCount)
+        assertEquals(3,server.requestCount)
         for ((rev,seconds) in listOf(4 to 90,5 to 150)) {
             val body = JSONObject(server.takeRequest().body.readUtf8())
             assertEquals(rev,body.getInt("expectedRevision"))

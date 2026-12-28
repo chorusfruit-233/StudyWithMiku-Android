@@ -9,6 +9,7 @@ const val DEFAULT_MUSIC_API = "https://api.qijieya.cn/meting/"
 const val DEFAULT_MUSIC_PLAYLIST = "17543418420"
 data class MusicConfig(val api: String = DEFAULT_MUSIC_API, val platform: String = "netease",
     val id: String = DEFAULT_MUSIC_PLAYLIST, val bitrate: String = "2000", val name: String = "Study With Miku 默认歌单")
+internal val MusicConfig.imported get() = platform == "spotify" || platform == "bilibili"
 data class Recommendation(val name: String, val description: String, val platform: String, val id: String, val tags: List<String>)
 data class LyricLine(val timeMs: Long, val text: String)
 
@@ -21,12 +22,12 @@ object MusicProtocol {
         val uri = runCatching { URI(config.api.trim()) }.getOrNull()
         require(uri != null && uri.scheme in listOf("https","http") && !uri.host.isNullOrBlank() &&
             uri.userInfo == null && uri.fragment == null && uri.query == null) { "请输入有效的 HTTP(S) 音乐接口地址，不含查询参数" }
-        require(config.platform in listOf("netease","tencent")) { "请选择网易云或 QQ 音乐" }
-        require(config.id.matches(Regex("[0-9]{1,30}"))) { "请输入数字歌单 ID，或粘贴歌单链接" }
+        require(NetworkPlaylistCatalog.valid(config.platform,config.id)) { "请检查歌单 ID 和平台" }
         require(config.bitrate in listOf("2000","320")) { "不支持此音质" }
     }
     fun playlistUrl(config: MusicConfig): String {
         validate(config)
+        require(!config.imported)
         fun enc(value: String) = URLEncoder.encode(value,"UTF-8")
         return "${config.api.trim()}?server=${enc(config.platform)}&type=playlist&id=${enc(config.id)}" +
             if (config.bitrate == "320") "" else "&br=${enc(config.bitrate)}"
@@ -37,8 +38,12 @@ object MusicProtocol {
         return Regex("""(?:[?&#](?:id|disstid)=|/(?:playlist|playsquare)/)([0-9]{1,30})(?=$|[?&#/.\s])""",
             RegexOption.IGNORE_CASE).find(value)?.groupValues?.get(1)
     }
-    fun webUrl(platform: String, id: String) = if (platform == "tencent")
-        "https://y.qq.com/n/ryqq/playlist/$id" else "https://music.163.com/#/playlist?id=$id"
+    fun webUrl(platform: String, id: String) = when (platform) {
+        "tencent" -> "https://y.qq.com/n/ryqq/playlist/$id"
+        "spotify" -> "https://open.spotify.com/playlist/$id"
+        "bilibili" -> "https://www.bilibili.com/medialist/detail/ml$id"
+        else -> "https://music.163.com/#/playlist?id=$id"
+    }
     private fun httpUrl(value: String, base: String): String {
         if (value.isBlank()) return ""
         return runCatching {

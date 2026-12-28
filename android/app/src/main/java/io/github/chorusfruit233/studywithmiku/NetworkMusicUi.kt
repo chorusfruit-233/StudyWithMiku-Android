@@ -29,7 +29,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-fun platformName(platform: String) = if (platform == "tencent") "QQ 音乐" else "网易云音乐"
+fun platformName(platform: String) = when (platform) {
+    "tencent" -> "QQ 音乐"
+    "spotify" -> "Spotify"
+    "bilibili" -> "B 站收藏夹"
+    else -> "网易云音乐"
+}
 
 object RemoteCovers {
     private val cache = object : LruCache<String,Bitmap>(8 * 1024 * 1024) {
@@ -62,13 +67,21 @@ object RemoteCovers {
                     Icon(Icons.Rounded.CloudQueue,null,Modifier.size(28.dp),tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (state.loading) "正在获取${state.loadingName}…" else state.config.name,
+                        Text(if (state.loading) "正在${state.loadingName}…" else state.config.name,
                             style = MaterialTheme.typography.titleMedium,maxLines = 2,overflow = TextOverflow.Ellipsis)
                         Text(if (state.loading && state.ids.isNotEmpty()) "当前歌单仍可播放，加载完成后切换" else "${platformName(state.config.platform)} · ${state.ids.size} 首${if (state.cached) " · 上次加载" else ""}",style = MaterialTheme.typography.bodySmall)
                     }
-                    IconButton(onClick = { onSelect(); online.load(forceRefresh = true) },enabled = !state.loading) { Icon(Icons.Rounded.Refresh,"刷新当前歌单") }
+                    if (state.loading) IconButton(onClick = online::cancelLoad) { Icon(Icons.Rounded.Close,"取消加载") }
+                    else if (!state.config.imported) IconButton(onClick = { onSelect(); online.load(forceRefresh = true) }) { Icon(Icons.Rounded.Refresh,"刷新当前歌单") }
                 }
                 if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (state.config.imported) {
+                    if (state.importSummary.isNotEmpty()) Text(state.importSummary,style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { onSelect(); online.load(forceRefresh = true) }) { Text("同步曲目") }
+                        OutlinedButton(onClick = { onSelect(); online.load(forceRefresh = true,rematch = true) }) { Text("重新匹配") }
+                    }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("2000" to "高音质","320" to "标准音质").forEach { (value,label) ->
                         FilterChip(selected = state.config.bitrate == value,onClick = { onSelect(); online.load(state.config.copy(bitrate = value)) },
@@ -204,13 +217,13 @@ object RemoteCovers {
                     }
                 }
             }
-            else -> error = "无法识别歌单 ID，请粘贴完整链接或数字 ID"
+            else -> error = "无法识别歌单，请粘贴完整的公开歌单或收藏夹链接"
         }
     }
     AlertDialog(onDismissRequest = onDismiss,title = { Text("获取网络歌单") },text = {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("netease","tencent").forEach { value ->
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("netease","tencent","spotify","bilibili").forEach { value ->
                     FilterChip(selected = (linkedPlatform ?: platform) == value,onClick = { platform = value; error = null },
                         enabled = linkedPlatform == null && !resolving,label = { Text(platformName(value)) })
                 }
@@ -219,6 +232,10 @@ object RemoteCovers {
                 label = { Text("歌单 ID 或分享链接") },singleLine = true,enabled = !resolving,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),keyboardActions = KeyboardActions(onDone = { submit() }),
                 supportingText = { Text(if (linkedPlatform != null) "已根据链接识别为${platformName(linkedPlatform)}" else "公开歌单；输入数字 ID 时，请先选择平台") })
+            when (linkedPlatform ?: platform) {
+                "spotify" -> Text("公开歌单最多读取前 100 首，自动匹配网易云曲目。",style = MaterialTheme.typography.bodySmall)
+                "bilibili" -> Text("请粘贴完整收藏夹链接或输入 ml 编号，最多匹配前 300 项。播放来自网易云。",style = MaterialTheme.typography.bodySmall)
+            }
             if (resolving) LinearProgressIndicator(Modifier.fillMaxWidth())
             TextButton(onClick = { advanced = !advanced }, enabled = !resolving) { Text("音乐源设置") }
             if (advanced) {

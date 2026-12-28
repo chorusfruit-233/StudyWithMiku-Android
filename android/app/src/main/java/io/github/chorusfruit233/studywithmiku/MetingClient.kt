@@ -13,15 +13,18 @@ internal class MetingClient(
     @Volatile private var active = DEFAULT_MUSIC_API
     fun preferred(config: MusicConfig) = if (config.api.trim() == DEFAULT_MUSIC_API) active else config.api.trim()
 
-    suspend fun fetch(config: MusicConfig,names: Map<String,String> = emptyMap()): Pair<String,List<Song>> {
+    suspend fun fetch(config: MusicConfig,names: Map<String,String> = emptyMap(),songId: String? = null): Pair<String,List<Song>> {
         MusicProtocol.validate(config)
+        require(songId == null || songId.matches(Regex("[0-9]{1,30}")))
         val useMirrors = config.api.trim() == DEFAULT_MUSIC_API
         val sources = if (useMirrors) linkedSetOf(active,DEFAULT_MUSIC_API,BACKUP_MUSIC_API) else setOf(config.api.trim())
         var failure: Exception? = null
         for (api in sources) {
             currentCoroutineContext().ensureActive()
             try {
-                val json = request(MusicProtocol.playlistUrl(config.copy(api = api)))
+                val url = if (songId == null) MusicProtocol.playlistUrl(config.copy(api = api))
+                    else "$api?server=netease&type=song&id=$songId" + if (config.bitrate == "320") "" else "&br=${config.bitrate}"
+                val json = request(url)
                 // Resolve relative links on the responding host, keeping the user's cache identity.
                 val songs = MusicProtocol.songs(json,config,names,responseBase = api)
                 if (songs.isEmpty()) throw IOException("歌单为空或没有可播放的歌曲")

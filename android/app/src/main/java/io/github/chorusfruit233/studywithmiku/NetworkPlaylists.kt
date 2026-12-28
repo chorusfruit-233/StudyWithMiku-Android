@@ -11,7 +11,12 @@ data class SavedNetworkPlaylist(val platform: String,val id: String,val name: St
 
 /** Local platform/ID bookmarks, separate from the native song-based playlists. */
 object NetworkPlaylistCatalog {
-    private fun valid(platform: String,id: String) = platform in listOf("netease","tencent") && id.matches(Regex("[0-9]{1,30}"))
+    fun valid(platform: String,id: String) = when (platform) {
+        "netease", "tencent" -> id.matches(Regex("[0-9]{1,30}"))
+        "spotify" -> id.matches(Regex("[A-Za-z0-9]{22}"))
+        "bilibili" -> id.matches(Regex("[0-9]{1,20}"))
+        else -> false
+    }
     fun read(array: JSONArray): List<SavedNetworkPlaylist> = array.objects().mapNotNull { entry ->
         val platform = entry.optString("platform")
         val id = entry.optString("playlistId").trim()

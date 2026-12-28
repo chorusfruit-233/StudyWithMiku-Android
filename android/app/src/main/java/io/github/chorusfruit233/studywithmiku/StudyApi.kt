@@ -62,15 +62,15 @@ class StudyApi(private val baseUrl: String = ACCOUNT_API_SITE,client: OkHttpClie
             if ((body != null || post) && text.isBlank()) JSONObject() else JSONObject(text)
         }
     }
+    private fun dataAt(token: String,path: String): JSONObject {
+        val response = request(path,token)
+        if (!response.has("data")) throw IOException("账号服务返回了不完整的资料")
+        if (response.isNull("data")) return JSONObject()
+        return response.optJSONObject("data") ?: throw IOException("账号服务返回了无效的资料")
+    }
     override fun fetch(token: String): CloudStudy {
-        fun dataAt(path: String): JSONObject {
-            val response = request(path,token)
-            if (!response.has("data")) throw IOException("账号服务返回了不完整的资料")
-            if (response.isNull("data")) return JSONObject()
-            return response.optJSONObject("data") ?: throw IOException("账号服务返回了无效的资料")
-        }
-        val data = dataAt("/api/study/data")
-        val calendar = dataAt("/api/study/calendar")
+        val data = dataAt(token,"/api/study/data")
+        val calendar = dataAt(token,"/api/study/calendar")
         return CloudStudy(data,calendar)
     }
     override fun logout(token: String) {
@@ -168,7 +168,20 @@ class StudyApi(private val baseUrl: String = ACCOUNT_API_SITE,client: OkHttpClie
                 }
             }
         }
-        try { execute("/api/study/calendar",token,calendarBody) }
+        try {
+            if (baseline == null) {
+                execute("/api/study/calendar",token,calendarBody)
+            } else {
+                val base = StudyUploadTime.calendar(baseline.calendar)
+                if (StudyCalendar.diff(base,calendar).length() == 0) return CloudStudy(saved,retained(study.calendar,calendar))
+                val latest = StudyUploadTime.calendar(dataAt(token,"/api/study/calendar"))
+                val merged = if (StudyCalendar.diff(base,latest).length() == 0) calendar
+                    else StudyCalendar.merge(base,calendar,latest)
+                val delta = StudyCalendar.diff(latest,merged)
+                if (delta.length() > 0) execute("/api/study/calendar",token,encodeDocument(delta))
+                return CloudStudy(saved,retained(study.calendar,merged))
+            }
+        }
         catch (e: Exception) { throw StudyPartialUploadException(CloudStudy(saved,baseline?.calendar ?: JSONObject()),e) }
         return CloudStudy(saved,retained(study.calendar,calendar))
     }

@@ -59,13 +59,23 @@ class SparseSyncUiTest {
                         val original = if (calendar) remote.calendar else remote.data
                         val result = StudyProtocol.deepCopy(original)
                         if (saved != null) {
-                            saved.keys().forEach { key -> result.put(key,saved.get(key)) }
+                            if (calendar) {
+                                for (key in listOf("dailyLog","plans")) {
+                                    val changes = saved.getJSONObject(key)
+                                    val rows = result.getJSONObject(key)
+                                    changes.keys().forEach { date -> rows.put(date,changes.get(date)) }
+                                    saved.optJSONArray("deleteDates")?.let { deleted ->
+                                        for (i in 0 until deleted.length()) rows.remove(deleted.getString(i))
+                                    }
+                                }
+                            } else saved.keys().forEach { key -> result.put(key,saved.get(key)) }
                             result.put("updated_at","new timestamp")
                         }
                         return MockResponse().setBody(JSONObject().put("data",result).toString())
                     }
                     val payload = JSONObject(request.body.readUtf8())
-                    val keys = if (calendar) setOf("dailyLog","plans") else setOf("stats","todos","settings")
+                    val keys = if (calendar && keepLocalAfter500) setOf("dailyLog","plans","deleteDates")
+                        else if (calendar) setOf("dailyLog","plans") else setOf("stats","todos","settings")
                     if (request.method != "PUT" || request.getHeader("Content-Type") != "application/json" || payload.keys().asSequence().toSet() != keys) {
                         malformedRequests.incrementAndGet(); return MockResponse().setResponseCode(500)
                     }
@@ -149,8 +159,10 @@ class SparseSyncUiTest {
                     val reopened = MikuStore(context)
                     assertFalse(reopened.pendingStudyUpload)
                     assertEquals(300_125L,reopened.studyTotals().millis)
-                    assertEquals("keep",uploadedCalendar.get()!!.getJSONObject("dailyLog").getJSONObject("2026-10-07").getString("localField"))
-                    if (!keepLocalAfter500) assertEquals("keep",uploadedCalendar.get()!!.getJSONObject("dailyLog").getJSONObject("2026-10-08").getString("remoteField"))
+                    assertEquals("keep",reopened.studySnapshot().calendar.getJSONObject("dailyLog").getJSONObject("2026-10-07").getString("localField"))
+                    assertFalse(uploadedCalendar.get()!!.getJSONObject("dailyLog").has("2026-10-08"))
+                    if (keepLocalAfter500) assertEquals("2026-10-08",uploadedCalendar.get()!!.getJSONArray("deleteDates").getString(0))
+                    if (!keepLocalAfter500) assertEquals("keep",reopened.studySnapshot().calendar.getJSONObject("dailyLog").getJSONObject("2026-10-08").getString("remoteField"))
                     assertEquals(60,uploadedCalendar.get()!!.getJSONObject("dailyLog").getJSONObject("2026-10-07").getInt("studyTime"))
                 }
                 if (keepLocalAfter500) {

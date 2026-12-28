@@ -21,7 +21,6 @@ class StudyRevisionTest {
         }
         server.enqueue(response(dated(data(2,130,"web edit"),"Sat Nov 08 2026",130,5),409))
         server.enqueue(response(dated(data(3,190,"web edit",true),"2026-11-08",190,7)))
-        server.enqueue(MockResponse().setResponseCode(204))
         val base = CloudStudy(dated(data(1,100),"Sun Nov 08 2026",100,2))
         val local = CloudStudy(dated(data(1,160,done = true),"2026-11-08",160,4))
         val saved = api.push("token",local,base)
@@ -35,7 +34,7 @@ class StudyRevisionTest {
         assertEquals("2026-11-08",stats.getString("lastDate"))
         assertEquals("web edit",second.getJSONArray("todos").getJSONObject(0).getString("text"))
         assertTrue(second.getJSONArray("todos").getJSONObject(0).getBoolean("completed"))
-        assertEquals(3,saved.data.getInt("revision")); assertEquals("/api/study/calendar",server.takeRequest().path)
+        assertEquals(3,saved.data.getInt("revision")); assertEquals(2,server.requestCount)
         assertEquals(160,local.data.getJSONObject("stats").getInt("totalStudyTime"))
     }
     @Test fun repeatedConflictsAreBoundedAndDoNotWriteCalendar() = mock { server,api ->
@@ -66,7 +65,7 @@ class StudyRevisionTest {
         server.enqueue(MockResponse().setBody("{\"data\":null}")); server.enqueue(MockResponse().setBody("{\"data\":null}"))
         val baseline = api.fetch("token")
         server.enqueue(response(data(1,60))); server.enqueue(MockResponse().setResponseCode(500))
-        val error = assertThrows(StudyPartialUploadException::class.java) { api.push("token",CloudStudy(data(0,60)),baseline) }
+        val error = assertThrows(StudyPartialUploadException::class.java) { api.push("token",CloudStudy(data(0,60),JSONObject("""{"dailyLog":{"2026-12-20":{"studyTime":60}}}""")),baseline) }
         assertEquals(1,error.saved.data.getInt("revision")); assertEquals(500,(error.cause as StudyApiException).status)
         repeat(2) { server.takeRequest() }
         assertFalse(JSONObject(server.takeRequest().body.readUtf8()).has("expectedRevision"))
@@ -88,14 +87,13 @@ class StudyRevisionTest {
             val study = CloudStudy(data(1,60).put("serverOnly","retain locally"),JSONObject().put("updated_at","retain calendar metadata"))
             val base = CloudStudy(data(1,60).apply { if (!versioned) remove("revision") })
             server.enqueue(if (versioned) response(data(2,60).put("serverStamp","new")) else MockResponse().setResponseCode(204))
-            server.enqueue(MockResponse().setResponseCode(204))
             val saved = api.push("token",study,base)
             assertEquals("retain locally",saved.data.getString("serverOnly"))
             assertEquals("retain calendar metadata",saved.calendar.getString("updated_at"))
             if (versioned) assertEquals("new",saved.data.getString("serverStamp"))
             else assertFalse("A legacy server must not inherit a stale local revision",saved.data.has("revision"))
             assertFalse(JSONObject(server.takeRequest().body.readUtf8()).has("serverOnly"))
-            assertFalse(JSONObject(server.takeRequest().body.readUtf8()).has("updated_at"))
+            assertEquals(if (versioned) 2 else 1,server.requestCount)
         }
     }
 
