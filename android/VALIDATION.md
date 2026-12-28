@@ -1,10 +1,19 @@
 # 验证记录
 
-## 公开发布状态（2026-12-20 核对）
+## 公开发布状态（2026-12-29 核对）
 
-GitHub 已于 `2026-12-20T07:55:53Z` 将 v1.2.22 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.22)
+GitHub 已于 `2026-12-28T22:44:53Z` 将 v1.2.23 公开发布并设为 Latest。Release 附有固定签名 APK、校验值、公开证书资料和构建报告。[GitHub Release](https://github.com/chorusfruit-233/StudyWithMiku-Android/releases/tag/v1.2.23)
 
 下文按版本记录构建、测试结果和验收范围。部分历史报告和截图随源码保存。
+
+## 1.2.23 公开歌单、增量日历与聊天
+
+- 上游 `482e84b` 通过 164 项 Node 测试。对照原作 `studyDataMerge.js` 和 Android 的合并代码，100 组合成数据的学习资料、日历结果和增量请求体均一致。账号写入、并发冲突与失败重试使用模拟服务。
+- 使用 Android 的 `ChatClient` 和 OkHttp JVM 版匿名连接原站，收到在线人数与 50 条历史消息，追加 100 条历史消息，50 秒后仍在线。未发送聊天内容。
+- 用原作测试链接检查公开元数据。Spotify 接口返回 50 条记录，首项匹配成功。B 站接口返回 HTTP 502（`bili_http_412`）。B 站分页、匹配和离线保存使用模拟响应验证。未下载第三方音乐。
+- 构建提交为 `f1af43f19ad6dd62d6301821fe46387cfdee18dc`，versionCode=26。Debug 和 Release 各通过 177 项单元测试。Lint 分别有 60、62 项警告，无错误。Android 15、17 模拟器各通过 66 项设备测试，覆盖导入列表离线保存、设备音量、日历差异写入与上传失败后重试。[Debug 构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/52398483365) · [签名构建](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/52398482575)
+- 首轮 Android 15 设备回归发现，日历增量接口省略本地附加字段后，回读可能覆盖本机毫秒。修复后重跑两套构建和设备测试，确认“保留本地资料”后再次读取仍保留 300.125 秒。
+- 核对正式 APK 的包名、签名、版本、调试状态、对齐和内置资源。SHA-256 为 `4baa4e065bb238fce7b787880d0864cbc5b4b531815b4fb4c13f4cca47e0fa1c`。标签指向上述构建提交，4 个公开附件的摘要全部匹配，公开链接下载的 APK 也已复核。[发布工作流](https://github.com/chorusfruit-233/StudyWithMiku-Android/actions/runs/52401764426)
 
 ## 1.2.22 聊天室连接与学习资料上传
 
